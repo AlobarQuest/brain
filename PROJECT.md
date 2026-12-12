@@ -12,7 +12,7 @@ foundation_contract: 1
 applicable_standards:
   project: '1.0'
   security: '1.0'
-  code: '1.1'
+  code: '1.2'
   infra: null
 required_checks:
 - id: quality
