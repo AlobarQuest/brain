@@ -19,6 +19,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from src.core.second_key import SecondKeyUse
+
+SECOND_KEY_PATH = "/api/second-key"
+
 
 def _matches(provided: str, key: str) -> bool:
     """Constant-time compare, encoded to bytes first.
@@ -39,6 +43,8 @@ def make_auth_middleware(
     prefixes: tuple[str, ...] = (),
     read_key: str | None = None,
     read_paths: tuple[str, ...] = (),
+    second_key: str | None = None,
+    second_key_use: SecondKeyUse | None = None,
 ) -> type[BaseHTTPMiddleware]:
     """Return a configured auth-middleware class ready for ``app.add_middleware()``.
 
@@ -63,11 +69,18 @@ def make_auth_middleware(
                     means the read key can reach nothing, so a brain that
                     declares no read surface cannot accidentally grant one.
 
+        second_key: Optional second main key, accepted exactly like ``access_key``
+                    while the main key is being replaced. ``None`` (the default)
+                    leaves it inert.
+        second_key_use: When given, told about every request authenticated by
+                    ``second_key`` except those to ``/api/second-key``, which is how
+                    the key's use is asked about and must not count as use.
+
     Returns:
         A ``BaseHTTPMiddleware`` subclass (not an instance) so that
         ``app.add_middleware(<class>)`` works without extra arguments.
     """
-    valid_keys = tuple(k for k in (access_key, contributor_key) if k)
+    valid_keys = tuple(k for k in (access_key, contributor_key, second_key) if k)
 
     class BrainKeyMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next: Callable) -> Response:
@@ -82,6 +95,14 @@ def make_auth_middleware(
             provided = request.headers.get("x-brain-key") or request.query_params.get("key")
             if provided:
                 if any(_matches(provided, k) for k in valid_keys):
+                    if (
+                        second_key_use is not None
+                        and second_key
+                        and path != SECOND_KEY_PATH
+                        and _matches(provided, second_key)
+                        and not _matches(provided, access_key)
+                    ):
+                        second_key_use.note(path, request.headers.get("user-agent", ""))
                     return await call_next(request)
                 if (
                     read_key
