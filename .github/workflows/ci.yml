@@ -120,7 +120,7 @@ jobs:
             # rolled it back, and the step below waited the full 600s for a swap that
             # had already been abandoned -- then reported an ambiguity rather than the
             # failure. app-brain served a stale build for a day and a half.
-            response=$(curl -fsS -X GET "${WEBHOOK_URL}?uuid=${uuid}&force=false" \
+            response=$(curl -fsS -X POST "${WEBHOOK_URL}?uuid=${uuid}&force=false" \
               -H "Authorization: Bearer ${API_TOKEN}")
             deployment=$(printf '%s' "${response}" | python3 -c \
               'import json,sys; print(json.load(sys.stdin)["deployments"][0]["deployment_uuid"])' \
