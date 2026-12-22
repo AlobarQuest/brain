@@ -45,3 +45,14 @@ def test_start_sh_bogus_brain_type():
     assert b"unknown BRAIN_TYPE" in result.stderr, (
         f"Error message should mention unknown BRAIN_TYPE, got: {result.stderr.decode()}"
     )
+
+
+def test_start_sh_disables_websockets():
+    """uvicorn logs a websocket upgrade's full target, query string and key included,
+    outside the access-log filter. The app serves no websockets, so none are accepted."""
+    uvicorn_line = next(
+        line
+        for line in (PROJECT_ROOT / "scripts/start.sh").read_text().splitlines()
+        if line.startswith("exec uvicorn")
+    )
+    assert "--ws none" in uvicorn_line

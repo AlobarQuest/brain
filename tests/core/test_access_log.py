@@ -1,10 +1,13 @@
 """The uvicorn access log must never carry the query string, where a key can sit."""
 
+import io
 import logging
 
 import pytest
+from uvicorn.config import LOGGING_CONFIG
+from uvicorn.logging import AccessFormatter
 
-from src.core.access_log import QueryStringFilter
+from src.core.access_log import QueryStringFilter, install_query_string_filter
 from src.core.app import create_app
 from src.core.config import get_settings
 from src.core.registry import Capabilities
@@ -60,6 +63,10 @@ def test_unexpected_shape_is_dropped(args: object) -> None:
     assert QueryStringFilter().filter(_record(args)) is False
 
 
+def _remove_filters() -> None:
+    ACCESS.filters = [f for f in ACCESS.filters if not isinstance(f, QueryStringFilter)]
+
+
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setenv("BRAIN_TYPE", "infra")
@@ -70,13 +77,38 @@ def env(monkeypatch):
     monkeypatch.setenv("POSTGRES_PASSWORD", "p")
     monkeypatch.setenv("POSTGRES_DB", "d")
     get_settings.cache_clear()
+    _remove_filters()
     yield
     get_settings.cache_clear()
-    ACCESS.filters = [f for f in ACCESS.filters if not isinstance(f, QueryStringFilter)]
+    _remove_filters()
 
 
 def test_create_app_installs_the_filter_once(env) -> None:
+    assert not any(isinstance(f, QueryStringFilter) for f in ACCESS.filters)
+
     create_app(brain=StubBrain())
     create_app(brain=StubBrain())
 
     assert sum(isinstance(f, QueryStringFilter) for f in ACCESS.filters) == 1
+
+
+def test_uvicorn_access_logger_output_carries_no_key(env) -> None:
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(
+        AccessFormatter(LOGGING_CONFIG["formatters"]["access"]["fmt"], use_colors=False)
+    )
+    install_query_string_filter()
+    ACCESS.addHandler(handler)
+    previous_level = ACCESS.level
+    ACCESS.setLevel(logging.INFO)
+    try:
+        # The call h11_impl and httptools_impl make; UVICORN_FORMAT is copied from them.
+        ACCESS.info(UVICORN_FORMAT, *_uvicorn_args(f"/mcp?key={KEY}"))
+    finally:
+        ACCESS.removeHandler(handler)
+        ACCESS.setLevel(previous_level)
+
+    output = stream.getvalue()
+    assert "/mcp" in output
+    assert not any(KEY[i : i + 8] in output for i in range(len(KEY) - 7))
