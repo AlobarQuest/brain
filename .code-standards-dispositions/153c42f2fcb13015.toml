@@ -1,0 +1,23 @@
+path = ".github/workflows/secret-fingerprint.yml"
+pattern = "RH-15"
+kind = "gate-file-deleted"
+detail = "gate file deleted: the file was deleted"
+evidence = [
+    "the file was deleted",
+]
+covers = [
+    "4470648c1e1c2339",
+]
+reason = "Version 1's orchestrator was deleted on 2026-12-22 (AppWardens/sds-work#23). factory-runner-pilot.yml is manual-only and calls that orchestrator. secret-fingerprint.yml only prints hashes of two Actions secrets for version 1's rotation executor, which is retired. Neither checks a push or a pull request; ci.yml and quality.yml are unchanged."
+recorded = "2026-12-22T23:32:50+00:00"
+
+[review]
+verdict = "accept"
+by = "independent-reviewer (fresh-context Opus agent)"
+reason = "At 672ea77, factory-runner-pilot.yml runs only on workflow_dispatch and calls sds.alobar.net, and secret-fingerprint.yml runs only on an hourly schedule and prints an 8-character sha256 prefix and the length of two Actions secrets. Neither runs on a push or pull request or asserts anything about the code, and ci.yml, quality.yml, and the vendored gate-integrity scanner are unchanged. No test or script in this repository depends on the deleted files, and neither required check on main comes from them."
+recorded = "2026-12-22T23:34:06+00:00"
+
+[decision]
+answer = "keep"
+words = "\"go\" (2026-12-22, answering a deletion list whose row for brain read: \"brain's factory-runner-pilot.yml | Manual runs only; calls sds.alobar.net | Remove by pull request, with the fingerprint workflow. Merging might redeploy the brains.\")"
+recorded = "2026-12-22T23:34:06+00:00"
