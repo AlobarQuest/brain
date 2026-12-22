@@ -67,9 +67,9 @@ def test_status_check_constraint_rejects_bad_value(session):
 
 def test_approver_ok():
     k = "a" * 64
-    assert g.approver_ok(k, k) is True
-    assert g.approver_ok("b" * 64, k) is False
-    assert g.approver_ok(None, k) is False
+    assert g.approver_ok(k, (k,)) is True
+    assert g.approver_ok("b" * 64, (k,)) is False
+    assert g.approver_ok(None, (k,)) is False
 
 
 def _norm(d):

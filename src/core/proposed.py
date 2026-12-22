@@ -44,7 +44,7 @@ def register_proposed_route(app: FastAPI, sources: dict[str, ProposedSource]) ->
     @app.get("/api/proposed")
     async def list_proposed(request: Request):
         presented = request.headers.get("x-brain-key") or request.query_params.get("key")
-        if not approver_ok(presented, get_settings().mcp_access_key):
+        if not approver_ok(presented, get_settings().main_keys()):
             return JSONResponse({"error": "not_authorized"}, status_code=403)
         records: list[dict] = []
         async with get_session_factory()() as session:

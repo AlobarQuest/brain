@@ -148,3 +148,53 @@ def test_contributor_key_accepted_when_configured():
 
 def test_contributor_key_rejected_when_not_configured():
     assert _client(None).get("/x", headers={"x-brain-key": CONTRIB}).status_code == 401
+
+
+SECOND = "d" * 64
+
+
+def _client_with_second(second_key=SECOND, use=None):
+    async def ok(request):
+        return PlainTextResponse("ok")
+
+    app = Starlette(routes=[Route("/x", ok), Route("/api/second-key", ok)])
+    app.add_middleware(
+        make_auth_middleware(
+            APPROVER,
+            CONTRIB,
+            ("/health",),
+            (),
+            second_key=second_key,
+            second_key_use=use,
+        )
+    )
+    return TestClient(app)
+
+
+def test_second_key_accepted_like_the_main_key():
+    client = _client_with_second()
+    assert client.get("/x", headers={"x-brain-key": SECOND}).status_code == 200
+    assert client.get("/x", headers={"x-brain-key": APPROVER}).status_code == 200
+    assert client.get("/x", headers={"x-brain-key": "e" * 64}).status_code == 401
+
+
+def test_second_key_rejected_when_not_passed():
+    assert _client().get("/x", headers={"x-brain-key": SECOND}).status_code == 401
+
+
+def test_second_key_use_is_noted_only_for_the_second_key_and_not_on_its_own_path():
+    class Spy:
+        def __init__(self):
+            self.calls = []
+
+        def note(self, path, user_agent):
+            self.calls.append((path, user_agent))
+
+    spy = Spy()
+    client = _client_with_second(use=spy)
+    client.get("/x", headers={"x-brain-key": APPROVER, "user-agent": "m"})
+    client.get("/x", headers={"x-brain-key": CONTRIB, "user-agent": "c"})
+    client.get("/api/second-key", headers={"x-brain-key": SECOND, "user-agent": "s"})
+    assert spy.calls == []
+    client.get("/x?key=" + SECOND, headers={"user-agent": "s"})
+    assert spy.calls == [("/x", "s")]

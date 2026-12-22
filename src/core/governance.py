@@ -85,8 +85,14 @@ class GovernanceMixin:
 
 
 # --- approver gate --------------------------------------------------------
-def approver_ok(presented: str | None, approver_key: str) -> bool:
-    return bool(presented) and hmac.compare_digest(presented, approver_key)
+def approver_ok(presented: str | None, approver_keys: tuple[str, ...]) -> bool:
+    """Whether ``presented`` is one of the approver keys. Compares bytes so a non-ASCII
+    header (Starlette decodes latin-1) can't raise, and compares against every key."""
+    if not presented:
+        return False
+    encoded = presented.encode("utf-8")
+    matches = [hmac.compare_digest(encoded, key.encode("utf-8")) for key in approver_keys]
+    return any(matches)
 
 
 def presented_key() -> str | None:
@@ -109,7 +115,7 @@ def require_approver() -> bool:
     presented = presented_key()
     if not presented:  # no key, nothing to compare — and no settings load outside a request
         return False
-    return approver_ok(presented, get_settings().mcp_access_key)
+    return approver_ok(presented, get_settings().main_keys())
 
 
 # --- conflict engine ------------------------------------------------------

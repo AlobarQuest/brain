@@ -16,9 +16,14 @@ class BrainType(StrEnum):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a ValidationError otherwise quotes a slice of the offending
+    # value, and for these fields the value is a key.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
     brain_type: BrainType
     mcp_access_key: str
+    # A second main key, set only while the main key is being replaced. Empty or
+    # "off" disables it; equal to mcp_access_key it has no effect.
+    mcp_access_key_second: str | None = None
     contributor_key: str | None = None
     # Read-only secret: GETs to the brain's declared read paths, nothing else.
     # Optional and inert when unset.
@@ -36,7 +41,14 @@ class Settings(BaseSettings):
     onboard_concurrency: int = 6
     infra_brain_url: str = "https://infra-brain.devonwatkins.com"
 
-    @field_validator("mcp_access_key", "contributor_key", "read_key")
+    @field_validator("mcp_access_key_second", mode="before")
+    @classmethod
+    def _second_off(cls, v: object) -> object:
+        if isinstance(v, str) and v.strip().lower() in ("", "off"):
+            return None
+        return v
+
+    @field_validator("mcp_access_key", "mcp_access_key_second", "contributor_key", "read_key")
     @classmethod
     def _hex64(cls, v: str | None, info) -> str | None:
         if v is not None and not _HEX64.match(v):
@@ -61,7 +73,22 @@ class Settings(BaseSettings):
                 "read_key must differ from mcp_access_key and contributor_key "
                 "(this would grant the read-only consumer write access)"
             )
+        if self.mcp_access_key_second is not None and self.mcp_access_key_second in (
+            self.contributor_key,
+            self.read_key,
+        ):
+            raise ValueError(
+                "mcp_access_key_second must differ from contributor_key and read_key "
+                "(this would grant a lower key approver access)"
+            )
         return self
+
+    def main_keys(self) -> tuple[str, ...]:
+        """The keys that act as approver: the main key, then the second when it differs."""
+        second = self.mcp_access_key_second
+        if second is None or second == self.mcp_access_key:
+            return (self.mcp_access_key,)
+        return (self.mcp_access_key, second)
 
     def effective_database_url(self) -> str:
         if self.database_url:

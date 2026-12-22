@@ -15,14 +15,17 @@ import os
 from contextlib import asynccontextmanager
 
 import sqlalchemy
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastmcp import FastMCP
+from starlette.responses import JSONResponse
 
-from src.core.auth import make_auth_middleware
+from src.core.auth import SECOND_KEY_PATH, make_auth_middleware
 from src.core.config import get_settings
 from src.core.db import make_engine
+from src.core.governance import approver_ok
 from src.core.mcp_alias import MCPPrefixAlias
 from src.core.registry import BrainModule, load_brain
+from src.core.second_key import SecondKeyUse
 
 MCP_HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 
@@ -66,6 +69,11 @@ def create_app(brain: BrainModule | None = None) -> FastAPI:
     app = FastAPI(title="brain", lifespan=lifespan)
     app.state.engine = engine
 
+    main_keys = settings.main_keys()
+    second_key = main_keys[1] if len(main_keys) == 2 else None
+    second_key_use = SecondKeyUse(configured=second_key is not None)
+    app.state.second_key_use = second_key_use
+
     # Auth: x-brain-key header or ?key= query param; allowlist paths bypass it.
     app.add_middleware(
         make_auth_middleware(
@@ -75,6 +83,8 @@ def create_app(brain: BrainModule | None = None) -> FastAPI:
             brain.capabilities.auth_prefixes,
             settings.read_key,
             brain.capabilities.read_paths,
+            second_key=second_key,
+            second_key_use=second_key_use,
         )
     )
 
@@ -118,6 +128,15 @@ def create_app(brain: BrainModule | None = None) -> FastAPI:
             status_code=code,
             media_type="application/json",
         )
+
+    @app.get(SECOND_KEY_PATH)
+    async def second_key_report(request: Request):
+        """Whether a second main key is set and when it was last used. Main keys
+        only; the middleware does not count a call here as a use of the key."""
+        presented = request.headers.get("x-brain-key") or request.query_params.get("key")
+        if not approver_ok(presented, get_settings().main_keys()):
+            return JSONResponse({"error": "not_authorized"}, status_code=403)
+        return second_key_use.report()
 
     # Optional per-brain REST routes (beyond /api/health and /mcp). These are
     # auth-protected by the middleware above unless listed in the brain's
