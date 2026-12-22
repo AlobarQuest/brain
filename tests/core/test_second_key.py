@@ -7,7 +7,6 @@ recorded without ever writing a key anywhere.
 
 import logging
 from datetime import datetime
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -65,14 +64,11 @@ def make_client(monkeypatch):
     from src.core.app import create_app
     from src.core.config import get_settings
 
-    clients = []
-
     def build(second):
         _env(monkeypatch, second)
         get_settings.cache_clear()
         app = create_app(brain=_StubBrain())
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
-        clients.append(client)
         return client, app
 
     yield build
@@ -181,7 +177,7 @@ async def test_report_is_for_the_main_keys_only(make_client):
 
 async def test_second_key_use_is_recorded_and_logged_once(make_client, caplog):
     client, app = make_client(SECOND)
-    caplog.set_level(logging.INFO, logger="src.core.second_key")
+    caplog.set_level(logging.DEBUG, logger="src.core.second_key")
     agent = "x" * 200
     resp = await client.get(f"/api/proposed?key={SECOND}&other=1", headers={"user-agent": agent})
     assert resp.status_code == 200
@@ -198,7 +194,7 @@ async def test_second_key_use_is_recorded_and_logged_once(make_client, caplog):
 
 async def test_main_key_use_sets_nothing(make_client, caplog):
     client, app = make_client(SECOND)
-    caplog.set_level(logging.INFO, logger="src.core.second_key")
+    caplog.set_level(logging.DEBUG, logger="src.core.second_key")
     await client.get("/api/proposed", headers={"x-brain-key": MAIN})
     assert app.state.second_key_use.report()["last_used"] is None
     assert not [r for r in caplog.records if r.name == "src.core.second_key"]
@@ -206,7 +202,7 @@ async def test_main_key_use_sets_nothing(make_client, caplog):
 
 async def test_asking_about_the_second_key_with_it_sets_nothing(make_client, caplog):
     client, app = make_client(SECOND)
-    caplog.set_level(logging.INFO, logger="src.core.second_key")
+    caplog.set_level(logging.DEBUG, logger="src.core.second_key")
     resp = await client.get("/api/second-key", headers={"x-brain-key": SECOND})
     assert resp.json()["last_used"] is None
     assert app.state.second_key_use.report()["last_used"] is None
@@ -224,7 +220,7 @@ def test_report_shape_before_any_use():
 
 
 def test_note_strips_control_characters_and_cuts_the_agent(caplog):
-    caplog.set_level(logging.INFO, logger="src.core.second_key")
+    caplog.set_level(logging.DEBUG, logger="src.core.second_key")
     use = SecondKeyUse(configured=True)
     use.note("/p\nath", "ag\r\nent\x00\x1b[31m" + "y" * 200)
     assert len(caplog.records) == 1
@@ -234,11 +230,21 @@ def test_note_strips_control_characters_and_cuts_the_agent(caplog):
 
 
 def test_note_counts_the_cut_after_control_characters_are_removed(caplog):
-    caplog.set_level(logging.INFO, logger="src.core.second_key")
+    caplog.set_level(logging.DEBUG, logger="src.core.second_key")
     use = SecondKeyUse(configured=True)
     use.note("/p", "\n".join("z" * 10 for _ in range(20)))  # 200 z plus 19 newlines
     line = caplog.records[0].getMessage()
     assert "z" * 80 in line and "z" * 81 not in line
 
 
-_ = SimpleNamespace  # keep import list honest if the stub grows
+def test_the_use_line_is_at_warning_or_higher(caplog):
+    """Nothing configures logging, so the root logger drops anything below WARNING."""
+    caplog.set_level(logging.DEBUG, logger="src.core.second_key")
+    SecondKeyUse(configured=True).note("/p", "agent")
+    assert caplog.records[0].levelno >= logging.WARNING
+
+
+async def test_trailing_slash_on_the_report_path_is_not_a_use(make_client):
+    client, app = make_client(SECOND)
+    await client.get("/api/second-key/", headers={"x-brain-key": SECOND})
+    assert app.state.second_key_use.report()["last_used"] is None

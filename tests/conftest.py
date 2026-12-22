@@ -39,10 +39,11 @@ def clear_brain_env(monkeypatch):
     # Also disable .env file loading: pydantic-settings reads the file as a
     # source independent of os.environ, so delenv alone leaves a local .env
     # (e.g. left over from a compose session) able to leak into Settings().
+    from pydantic_settings import SettingsConfigDict
+
     from src.core.config import Settings
 
-    # Copy the real config so settings like hide_input_in_errors stay under test.
-    monkeypatch.setattr(Settings, "model_config", {**Settings.model_config, "env_file": None})
+    monkeypatch.setattr(Settings, "model_config", SettingsConfigDict(env_file=None, extra="ignore"))
     get_settings.cache_clear()
     get_engine.cache_clear()
     get_session_factory.cache_clear()

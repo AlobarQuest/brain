@@ -36,9 +36,10 @@ class SecondKeyUse:
 
     def note(self, path: str, user_agent: str) -> None:
         """Record one request made with the second key. Logs the path and the user
-        agent only: the query string can hold the key, so it is never passed in."""
+        agent only, at WARNING because nothing configures logging and INFO is dropped.
+        The query string can hold the key, so it is never passed in."""
         self._last_used = _now()
-        logger.info(
+        logger.warning(
             "second main key used: path=%s user_agent=%s",
             _clean(path, _PATH_MAX),
             _clean(user_agent, _AGENT_MAX),

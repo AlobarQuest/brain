@@ -98,9 +98,8 @@ def make_auth_middleware(
                     if (
                         second_key_use is not None
                         and second_key
-                        and path != SECOND_KEY_PATH
+                        and path.rstrip("/") != SECOND_KEY_PATH
                         and _matches(provided, second_key)
-                        and not _matches(provided, access_key)
                     ):
                         second_key_use.note(path, request.headers.get("user-agent", ""))
                     return await call_next(request)
