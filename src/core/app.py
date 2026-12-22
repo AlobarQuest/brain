@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request, Response
 from fastmcp import FastMCP
 from starlette.responses import JSONResponse
 
+from src.core.access_log import install_query_string_filter
 from src.core.auth import SECOND_KEY_PATH, make_auth_middleware
 from src.core.config import get_settings
 from src.core.db import make_engine
@@ -39,6 +40,9 @@ def create_app(brain: BrainModule | None = None) -> FastAPI:
                in tests to avoid importing the real brain packages.
     """
     settings = get_settings()
+
+    # Runs as uvicorn's --factory, after uvicorn has set up its loggers, so this lands.
+    install_query_string_filter()
 
     if brain is None:
         brain = load_brain(settings.brain_type)
