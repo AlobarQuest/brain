@@ -41,7 +41,7 @@ from src.brains.app.repositories.apps import normalize_host  # noqa: E402
 # BWS secret UUIDs for the Coolify API tokens (same as the drift pipeline).
 COOLIFY_INSTANCES = {
     "prod": {
-        "base": "http://coolify-1.devonwatkins.com",
+        "base": "https://coolify-1.devonwatkins.com",
         "bws_uuid": "bbd71f41-b7df-4ae9-8fdb-b41501447308",
     },
     "dev": {
