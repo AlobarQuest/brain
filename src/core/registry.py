@@ -12,6 +12,8 @@ class Capabilities:
     # key; they are the only paths the read-only key reaches. Empty by default,
     # so a brain grants a read surface only by naming it.
     read_paths: tuple[str, ...] = ()
+    # Independent, header-only read grant for the human-facing inventory browser.
+    browse_paths: tuple[str, ...] = ()
 
 
 @runtime_checkable
