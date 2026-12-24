@@ -1,3 +1,4 @@
+from src.brains.app.browse import BROWSE_PATHS, register_browse_routes
 from src.brains.app.models import AppKnowledge
 from src.brains.app.tools.apps import register_app_tools
 from src.brains.app.tools.knowledge import register_knowledge_tools
@@ -12,6 +13,7 @@ capabilities = Capabilities(
     auth_exact=("/api/health",),
     auth_prefixes=(),
     read_paths=READ_PATHS,
+    browse_paths=BROWSE_PATHS,
 )
 
 
@@ -42,6 +44,8 @@ def register_routes(app) -> None:
     are listed in READ_PATHS, so a READ_KEY holder can call them and nothing else.
     """
     from starlette.responses import JSONResponse
+
+    register_browse_routes(app)
 
     register_proposed_route(
         app,

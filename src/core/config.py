@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # Read-only secret: GETs to the brain's declared read paths, nothing else.
     # Optional and inert when unset.
     read_key: str | None = None
+    # Dedicated read-only inventory browser; does not expand existing READ_KEY grants.
+    browse_key: str | None = None
     log_level: str = "INFO"
     app_env: str = "production"
     port: int = 8000
@@ -48,7 +50,9 @@ class Settings(BaseSettings):
             return None
         return v
 
-    @field_validator("mcp_access_key", "mcp_access_key_second", "contributor_key", "read_key")
+    @field_validator(
+        "mcp_access_key", "mcp_access_key_second", "contributor_key", "read_key", "browse_key"
+    )
     @classmethod
     def _hex64(cls, v: str | None, info) -> str | None:
         if v is not None and not _HEX64.match(v):
@@ -81,6 +85,13 @@ class Settings(BaseSettings):
                 "mcp_access_key_second must differ from contributor_key and read_key "
                 "(this would grant a lower key approver access)"
             )
+        if self.browse_key is not None and self.browse_key in (
+            self.mcp_access_key,
+            self.mcp_access_key_second,
+            self.contributor_key,
+            self.read_key,
+        ):
+            raise ValueError("browse_key must differ from all other access keys")
         return self
 
     def main_keys(self) -> tuple[str, ...]:
