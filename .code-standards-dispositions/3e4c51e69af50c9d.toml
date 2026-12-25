@@ -1,0 +1,28 @@
+path = "tests/brains/test_app_browse.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "6 test(s) removed: test_real_routes_and_shapes, test_browse_rejects_anonymous_legacy_read_and_unknown_keys, test_browse_key_cannot_reach_other_or_mutating_paths, test_query_string_browse_key_rejected, test_query_validates_before_database_access, ..."
+evidence = [
+    "test_real_routes_and_shapes\nasync def (pilot):\nclient, apps, knowledge = pilot\nresponse = await client.get(\"/api/browse/apps?status=active\", headers=HEADER)\nassert response.status_code == 200\nassert r…",
+    "test_browse_rejects_anonymous_legacy_read_and_unknown_keys\nasync def (pilot, key, path):\nclient, apps, _ = pilot\nresponse = await client.get(path, headers={\"x-brain-key\": key} if key else {})\nassert r…",
+    "test_browse_key_cannot_reach_other_or_mutating_paths\nasync def (pilot, method, path):\nclient, _, _ = pilot\nassert (await client.request(method, path, headers=HEADER)).status_code == 401",
+    "test_query_string_browse_key_rejected\nasync def (pilot):\nclient, _, _ = pilot\nassert (await client.get(\"/api/browse/apps\", params={\"key\": BROWSE})).status_code == 401",
+    "test_query_validates_before_database_access\nasync def (pilot, query):\nclient, apps, knowledge = pilot\nresponse = await client.get(\"/api/browse/knowledge?\" + query, headers=HEADER)\nassert response.stat…",
+    "test_unknown_app_is_distinct_from_empty_knowledge\nasync def (pilot):\nclient, apps, knowledge = pilot\napps.get_app.return_value = None\nassert (await client.get(\"/api/browse/app?slug=missing\", headers=H…",
+]
+covers = [
+    "3e113cfc828829f0",
+    "e56ce990a46898cf",
+    "3ddf9161c875cc79",
+    "7108b00f802dc4e2",
+    "b0bc26cf6f27f360",
+    "07944d08bc12e03b",
+]
+reason = "The tests cover only src/brains/app/browse.py and the browse key, which this change deletes. Devon approved retiring brain-gateway, their only caller, on 2026-12-25. The remaining keys' limits are still tested in the auth tests, and tests/core/public_contract.json now pins App Brain's routes without /api/browse."
+recorded = "2026-12-25T18:58:03+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "All six tests assert on src/brains/app/browse.py or BROWSE_KEY, both deleted. The shared code they also ran (auth middleware, serialize_app_profile) keeps its own tests. The read key's limits are tested through create_app in tests/brains/test_default_branch_landing.py and tests/core/test_proposed_endpoint.py (not test_auth.py), and the second key's in test_second_key.py. brain-gateway's retirement is recorded in ~/Projects/retired-projects.md and its repo is archived. public_contract.json no longer lists /api/browse; its test is a subset check, so it would not catch the routes returning."
+recorded = "2026-12-25T19:03:16+00:00"
