@@ -25,10 +25,12 @@ from src.core.record_service import MAX_FOUND
 from src.core.records import RecordType, governed_models
 from src.core.registry import load_brain
 
+# The PMO, the only site that can show this screen inside a page.
+_PMO = "https://work.alobar.net"
 _HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
+        f"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors {_PMO}"
     ),
 }
 
