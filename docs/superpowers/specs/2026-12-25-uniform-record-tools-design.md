@@ -14,7 +14,8 @@ old text.
 - The same tools, with the same inputs, in every brain and for every record type.
 - A record keeps its ID when it's updated.
 - Old versions and deleted records can be found and restored for 90 days.
-- A record type added later gets all of this from its entry in `records`.
+- A record type added later gets all of this from its entry in `records`, plus one migration line that
+  adds its trigger.
 
 ## Non-goals
 
@@ -62,6 +63,24 @@ Every brain gets these six tools:
 | `history(record_type, id)` | Lists old versions. Without an ID, it lists deleted records. |
 | `restore(record_type, id, version)` | Brings back an old version or a deleted record. |
 
+Each type's entry in `records` declares its editable fields, its natural key, its existing add tool, and
+an optional function that checks and completes a write. The tools, the admin screen, and the tests all
+read that entry. The function is where a type keeps its own rules: `set_environment` moves the old
+addresses into `previous`, for example, and `update` on an environment must do the same.
+
+`add` works as follows for each type:
+
+| Type | What `add` runs |
+|---|---|
+| Infra: rule, lesson, version | `add_rule`, `add_lesson`, `add_version` |
+| Infra: environment | `set_environment`, and refuses a role that exists |
+| Infra: combo | A plain insert, because no tool exists. Governed like a lesson. |
+| Code: road, rule, lesson, exemplar | `add_road`, `add_rule`, `add_lesson`, `add_exemplar` |
+| App: knowledge | `capture_knowledge`, without `supersedes_id` |
+| App: app | `onboard_app`, and refuses a slug that exists |
+| App: repository | `record_default_branch_landing`, and refuses a repository that exists |
+| Open: thought | `capture_thought`, and also returns the ID |
+
 `id` also accepts the record's natural key: an app or road slug, a package name, an environment role,
 a combo name, or a repository. An unknown or read-only field returns an error that lists the fields
 that can be set.
@@ -73,14 +92,18 @@ that can be set.
 | Approver key, or the admin screen | As the existing add tools | At once | At once |
 | Contributor key | As the existing add tools | Waits for approval | Refused |
 
-Claude Code sessions that hold the approver key count as the approver, so their changes apply at once.
+**Open question for Devon:** most Claude Code sessions hold the approver key, so for them nothing waits.
+Only the contributor keys wait, and those exist for App, Infra, and Code Brain. This design applies an
+approver-key `delete` at once, because it can be undone for 90 days. The alternative is that every
+`delete` through MCP waits, and only the admin screen deletes at once.
 
 ### What an update does
 
 - It runs the checks that the type's existing tools run, including the retired-address check.
 - App Brain knowledge and Open Brain thoughts get a rebuilt embedding and metadata when their text
   changes. If OpenRouter fails, nothing is saved.
-- A title, slug, or rule text already in use returns `duplicate` and the other record's ID.
+- App Brain knowledge also gets a new `content_hash`, which duplicate detection reads.
+- A title, slug, rule text, or knowledge text already in use returns `duplicate` and the other record's ID.
 - A slug that other records refer to can't be changed.
 
 ### What a delete does
@@ -91,14 +114,27 @@ Claude Code sessions that hold the approver key count as the approver, so their 
 - The existing `deprecate`, `delete_rule`, `retire_rule`, and `delete_knowledge` tools keep hiding a
   record without removing it. Hidden records aren't purged.
 
+### What a restore does
+
+- `version` is the number that `history` shows for an entry. It isn't the governance `version` column,
+  which no code updates.
+- Restoring a deleted record puts it back with its ID, status, and embedding. Without a `version`, it
+  uses the last one.
+- If another record now uses the title or slug, it returns `duplicate` and changes nothing.
+- It runs the retired-address check, and refuses unless the caller passes `allow_retired`.
+
 ## Changes that wait for approval
 
 A contributor's update or delete is saved in a `pending_changes` table, and the live record doesn't
 change. It appears in `/api/proposed` with the record type `change`, its own ID, and a summary of the
-old and new text. The estate dashboard can then approve or reject it with no code change.
+old and new text. The estate dashboard can then approve or reject it with no code change, except as
+noted next.
 
-Approving applies the change. If the record changed after the proposal, approving returns
-`conflict_unacknowledged` until the reviewer acknowledges it. Open Brain gains `approve`, `reject`, and
+Approving applies the change, and builds any new embedding at that point. If OpenRouter fails, the
+change stays pending and the live record doesn't change. If the record changed after the proposal,
+approving returns `conflict_unacknowledged` until the reviewer acknowledges it. The admin screen can
+acknowledge it. The estate dashboard can't: it offers that checkbox only for `duplicate` conflicts.
+ Open Brain gains `approve`, `reject`, and
 `/api/proposed` for these changes; `capture_thought` still saves at once.
 
 ## History
@@ -107,7 +143,9 @@ Each brain gets a `record_history` table: record type, ID, operation, time, tran
 full old row.
 
 - **Who** is one of `approver key`, `contributor key`, `admin screen`, or `system`. It can't tell Devon
-  from an agent that holds the approver key.
+  from an agent that holds the approver key. The key middleware sets it for every MCP call and REST
+  route, and the admin app sets its own. The session factory passes it to Postgres at the start of each
+  transaction, so existing tools need no change.
 - An update that changes only bookkeeping fields, such as `updated_at` or onboarding status, saves
   nothing.
 - A daily job in the public app purges versions 90 days after they were replaced or deleted.
@@ -134,7 +172,8 @@ that exist in the files at that point.
 One migration for each brain adds the three tables and the triggers. In App Brain, it also:
 
 - Drops the foreign key on `supersedes_id`, and keeps the column. The trial showed that the key blocks
-  deleting a chunk that a newer one replaced.
+  deleting a chunk that a newer one replaced. It's the only self-reference in any production database,
+  although the models declare more.
 - Corrects the four deprecated chunks still marked active, which block capturing the same text again.
 
 After the migration, an older image can't start, so fix forward.
@@ -147,7 +186,8 @@ After the migration, an older image can't start, so fix forward.
 
 ## Testing
 
-- CI gets a Postgres service, because triggers don't exist in SQLite.
+- CI gets a Postgres service, and the tests build each schema with Alembic, because the triggers exist
+  only in the migrations.
 - One test runs add, update, history, delete, and restore for every type in every brain's `records`,
   and fails if a type has no trigger.
 - A snapshot of every existing tool's inputs and every REST route, taken from `main`, fails the build
@@ -157,4 +197,5 @@ After the migration, an older image can't start, so fix forward.
 ## Left to the builder
 
 - Field names, error wording, and form layout.
-- How to split the work into pull requests.
+- How to split the work into pull requests. Use few: once the admin ports are published, each merge
+  takes every brain offline briefly.
