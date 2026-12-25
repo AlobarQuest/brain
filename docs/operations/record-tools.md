@@ -4,6 +4,9 @@ Every brain has the same six tools for every type of record it holds: `find`, `a
 `delete`, `history`, and `restore`. The code is in `src/core/record_tools.py` and is shared by all
 four brains. The older tools, such as `add_lesson` and `update_rule`, work as before.
 
+A record can be named by its ID, or by its slug, package, role, or name. If a value could be both, the ID
+wins.
+
 ## Who can change what
 
 | Caller | `add` | `update`, `delete` | `restore` | `find`, `history` |

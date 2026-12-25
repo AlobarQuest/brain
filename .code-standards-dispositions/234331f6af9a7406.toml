@@ -16,3 +16,9 @@ covers = [
 ]
 reason = "The approved design removes the delete_permanently tool and RecordType.delete. Replacements: test_public_tools_exclude_the_admin_only_erase; test_every_form_renders; tests/pg/test_record_tools.py::test_round_trip_over_http, which deletes a record of every type in every brain; and tests/pg/test_admin_records.py::test_delete_confirms_then_restores, which posts the hidden fields that the confirm page itself holds, checks that nothing runs before that, and checks the copy in the log entry's before. test_erase_confirms_and_leaves_an_empty_log_entry covers the permanent erase. The refusal for governed types is gone on purpose: every type can be deleted and restored."
 recorded = "2026-12-25T18:13:53+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "At 2cb3ebd test_delete_confirms_then_restores posts the confirm page's own hidden fields and checks the delete log entry's before. In scratch copies it failed both when delete logged before=None and when pages.confirm dropped its hidden fields. The other old assertions were traced in the first review; the governed-type refusal is obsolete because erase is meant for any record."
+recorded = "2026-12-25T18:16:55+00:00"

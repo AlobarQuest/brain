@@ -125,11 +125,12 @@ def register_record_tools(
         record_type: str, id: int | str, fields: dict[str, Any], allow_retired: bool = False
     ) -> dict:
         """Change fields of a record and keep its id. Name only the fields that change. Use this
-        to correct or extend a record, instead of adding a replacement for it. id can also be the
-        slug, package, role, or name. The old version stays in history for 90 days, and restore
-        brings it back. With the approver key the change applies at once. With another key it
-        waits for approval, and the record stays as it is until then. Text that names a retired
-        host address is refused unless allow_retired is true."""
+        to correct or extend a record, instead of adding a replacement for it. id can also be
+        the slug, package, role, or name; if a value could be both, the id wins. The old version
+        stays in history for 90 days, and restore brings it back. With the approver key the
+        change applies at once. With another key it waits for approval, and the record stays as
+        it is until then. Text that names a retired host address is refused unless allow_retired
+        is true."""
         if require_approver():
             return await service.update(record_type, id, fields, allow_retired=allow_retired)
         return await changes.propose_update(record_type, id, fields, allow_retired=allow_retired)

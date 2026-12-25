@@ -12,3 +12,9 @@ covers = [
 ]
 reason = "Open Brain now serves /api/proposed for proposed changes (approved design), so test_open_brain_has_no_route is no longer true, and test_each_brain_registers_route covers open. test_every_proposed_source_can_be_decided replaces the other test: it compares the listed types with the types that the brain registers for approve and reject, for all four brains. It failed for open until this branch stopped listing thoughts there (RecordType.reviewed)."
 recorded = "2026-12-25T18:13:54+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "At 2cb3ebd test_every_proposed_source_can_be_decided compares the listed types with those captured from the brain's actual approve/reject registration, for all four brains. It failed for open against the 25befc1 source, and failed when thoughts were listed or nothing was registered. The no-route test is obsolete under the design; test_each_brain_registers_route covers open."
+recorded = "2026-12-25T18:16:56+00:00"
