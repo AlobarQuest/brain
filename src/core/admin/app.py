@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from ipaddress import ip_address
 from typing import Annotated, Any
 from urllib.parse import parse_qsl, quote, urlsplit
 
@@ -25,6 +26,18 @@ _HEADERS = {
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
     ),
 }
+
+
+def _tailnet_host(request: Request) -> bool:
+    """Whether the browser reached this screen by an address, a bare machine name, or a
+    Tailscale name. A website that points its own domain at this port (DNS rebinding) shows
+    that domain here, and would otherwise count as the same origin."""
+    host = urlsplit(f"//{request.headers.get('host', '')}").hostname or ""
+    try:
+        ip_address(host)
+    except ValueError:
+        return host != "" and ("." not in host or host.endswith(".ts.net"))
+    return True
 
 
 def _same_origin(request: Request) -> bool:
@@ -164,6 +177,8 @@ def create_admin_app(brain: Any | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def guard(request: Request, call_next) -> Response:
+        if not _tailnet_host(request):
+            return PlainTextResponse("Open this screen by its tailnet name.", status_code=421)
         if request.method not in ("GET", "HEAD") and not _same_origin(request):
             return PlainTextResponse("Writes must come from this screen.", status_code=403)
         response = await call_next(request)

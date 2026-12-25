@@ -105,7 +105,9 @@ class ToolRunner:
             return Affected(record_type)
         record = self.records.get(record_type or "")
         row = await store.find(record, value, target.key) if record else None
-        removes = target.removes and (target.only_if is None or args.get(target.only_if) is True)
+        removes = target.removes
+        if target.only_if:  # without a record to replace, the call is a plain add
+            removes = removes and args.get(target.only_if) is True and row is not None
         return Affected(record_type, str(value), row, removes)
 
     async def run(self, name: str, args: dict[str, Any]) -> Outcome:

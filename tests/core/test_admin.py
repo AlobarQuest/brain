@@ -367,17 +367,49 @@ async def test_posts_from_elsewhere_are_refused(client, origin):
     assert await _log() == []
 
 
-async def test_only_if_gates_the_removal():
+@pytest.mark.parametrize(
+    ("host", "status"),
+    [
+        ("ovh-vps1:8101", 200),
+        ("100.92.138.19:8101", 200),
+        ("[fd7a:115c:a1e0::1]:8101", 200),
+        ("ovh-vps1.example.ts.net:8101", 200),
+        ("evil.example:8101", 421),
+        ("evilts.net:8101", 421),
+    ],
+)
+async def test_a_rebound_domain_can_neither_read_nor_write(client, host, status):
+    headers = {"host": host, "origin": f"http://{host}"}
+    assert (await client.get("/tools", headers=headers)).status_code == status
+    r = await client.post("/tools/add_note", data={"body": "x"}, headers=headers)
+    assert r.status_code == status
+
+
+@pytest.mark.parametrize("status", governance.VALID_STATUSES)
+def test_app_knowledge_status_sets_is_active(status):
+    from src.brains.app.models import AppKnowledge
+
+    assert AppKnowledge(status=status).is_active is (status in ("proposed", "approved"))
+
+
+async def test_only_if_gates_the_removal(monkeypatch):
     brain = importlib.import_module("src.brains.app")
     assert brain.tool_targets["onboard_app"].only_if == "replace_existing"
 
     class Stub(_StubBrain):
         tool_targets = {"add_note": ToolTarget("note", arg="body", removes=True, only_if="loud")}
 
+    found = object()
+
+    async def find(record, value, key):
+        return found if value == "old" else None
+
+    monkeypatch.setattr(store, "find", find)
     runner = ToolRunner(Stub())
-    runner.records = {}
-    assert (await runner.affected("add_note", {"body": "1"})).removes is False
-    assert (await runner.affected("add_note", {"body": "1", "loud": True})).removes is True
+    assert (await runner.affected("add_note", {"body": "old"})).removes is False
+    assert (await runner.affected("add_note", {"body": "old", "loud": True})).removes is True
+    # Nothing to replace, so nothing to confirm: the call only adds.
+    assert (await runner.affected("add_note", {"body": "new", "loud": True})).removes is False
 
 
 # --- forms and markup -----------------------------------------------------

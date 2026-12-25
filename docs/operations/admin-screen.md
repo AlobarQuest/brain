@@ -12,8 +12,9 @@ the approver. The following can reach it:
 - Every device on the tailnet, including agents on those devices.
 - Every container on the same Docker network as the brain. This is known and accepted.
 
-The screen refuses a write whose `Origin` header doesn't match its own address, so another website
-can't submit a form to it. That stops accidents, not a program on the tailnet.
+A website open in the same browser can't use the screen. The screen answers only to an IP address, a
+bare machine name, or a `*.ts.net` name, and refuses a write whose `Origin` header doesn't match its
+own address. That stops a web page, not a program on the tailnet.
 
 ## Addresses
 
@@ -35,9 +36,10 @@ Publishing is a production change. Ask Devon first.
 3. From a tailnet device, open the address. From a device off the tailnet, confirm that
    `http://PUBLIC_IP:HOST_PORT` times out.
 
-The mapping listens on every host interface. The host firewall keeps it private: the `DOCKER-USER`
-chain drops new connections from the public interface unless they're for port 80 or 443. Never add
-these ports to that chain or to the OVH edge firewall.
+The mapping listens on every host interface, over IPv4 and IPv6. The host firewall keeps it private
+for both: the `DOCKER-USER` chain drops new forwarded connections from the public interface unless
+they're for port 80 or 443, and the `INPUT` chain drops what isn't allowed. The OVH edge firewall
+covers IPv4 only. Never open these ports in any of them.
 
 A host port mapping turns off Coolify's rolling deploys, because two containers can't hold the same
 host port. Each deploy stops the old container before the new one starts, so the brain's public

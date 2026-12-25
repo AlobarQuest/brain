@@ -1,6 +1,7 @@
 """Tests for the infra brain package: capabilities, tool registration, and registry guard."""
 
 import importlib
+from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
@@ -976,3 +977,45 @@ async def test_add_lesson_approver_default_holds_only_critical(
         args["auto_approve"] = requested
     result = await _infra_mcp().call_tool("add_lesson", args)
     assert _data(result)["status"] == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "found"), [("approved", True), ("proposed", False), ("deprecated", False)]
+)
+async def test_get_combo_returns_only_an_approved_combo(monkeypatch, status, found):
+    """Deleting a combo on the admin screen deprecates it, so agents must stop getting it."""
+    import src.brains.infra.tools.combos as combo_tools
+    from src.brains.infra.models import Combo
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def execute(self, _stmt):
+            row = Combo(name="n", description="d", ecosystem="python", packages={}, status=status)
+            return SimpleNamespace(scalar_one_or_none=lambda: row)
+
+    monkeypatch.setattr(combo_tools, "get_session_factory", lambda: _Session)
+    mcp = FastMCP("t")
+    combo_tools.register_combo_tools(mcp)
+    result = (await mcp.call_tool("get_combo", {"name": "n"})).structured_content
+    assert ("error" not in result) is found
+
+
+async def test_seed_lookup_of_a_combo_ignores_status():
+    """The seed inserts what this lookup misses. Filtering it by status would make the next
+    boot re-insert a deleted combo, break its unique name, and stop the container."""
+    from src.brains.infra.repositories.combos import ComboRepository
+
+    seen = []
+
+    class _Session:
+        async def execute(self, stmt):
+            seen.append(str(stmt.whereclause))
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
+
+    await ComboRepository(_Session()).get_by_name("n")
+    assert seen == ["combos.name = :name_1"]
