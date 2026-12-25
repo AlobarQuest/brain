@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import StaticPool
 
+from src.core.history import TrackedSession
+
 
 class Base(DeclarativeBase):
     pass
@@ -35,4 +37,6 @@ def get_engine() -> AsyncEngine:
 
 @lru_cache
 def get_session_factory() -> async_sessionmaker:
-    return async_sessionmaker(get_engine(), expire_on_commit=False, autoflush=False)
+    return async_sessionmaker(
+        get_engine(), sync_session_class=TrackedSession, expire_on_commit=False, autoflush=False
+    )

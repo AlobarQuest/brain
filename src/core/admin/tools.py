@@ -12,6 +12,7 @@ from fastmcp.tools.base import Tool
 from src.core.admin import audit, store
 from src.core.db import get_session_factory
 from src.core.governance import acting_as_approver, coerce_record_id, require_approver
+from src.core.history import ACTOR_ADMIN, acting_as
 from src.core.records import RecordType, ToolTarget
 
 DELETE_TOOL = "delete_permanently"
@@ -127,7 +128,7 @@ class ToolRunner:
 
     async def _call(self, name: str, args: dict[str, Any]) -> Outcome:
         try:
-            with acting_as_approver():
+            with acting_as_approver(), acting_as(ACTOR_ADMIN):
                 result = await self._mcp.call_tool(name, args)
         except FastMCPError as exc:
             return Outcome(False, {"error": str(exc)})
