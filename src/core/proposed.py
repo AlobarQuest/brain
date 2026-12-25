@@ -18,6 +18,7 @@ from starlette.responses import JSONResponse
 from src.core.config import get_settings
 from src.core.db import get_session_factory
 from src.core.governance import STATUS_PROPOSED, approver_ok
+from src.core.records import RecordType, governed_models
 
 SUMMARY_MAX = 500
 
@@ -35,6 +36,17 @@ def proposed_fields(row: Any, title: str, summary: str | None) -> dict:
         "conflict_kind": row.conflict_kind,
         "conflict_note": row.conflict_note,
     }
+
+
+def proposed_sources(records: dict[str, RecordType]) -> dict[str, ProposedSource]:
+    """The governed record types of a brain, as sources for ``register_proposed_route``."""
+
+    def source(record: RecordType) -> ProposedSource:
+        return record.model, lambda row: proposed_fields(
+            row, record.title(row), record.summary(row)
+        )
+
+    return {name: source(records[name]) for name in governed_models(records)}
 
 
 def register_proposed_route(app: FastAPI, sources: dict[str, ProposedSource]) -> None:

@@ -1,9 +1,10 @@
 from src.brains.app.browse import BROWSE_PATHS, register_browse_routes
-from src.brains.app.models import AppKnowledge
+from src.brains.app.models import App, AppKnowledge, Repository
 from src.brains.app.tools.apps import register_app_tools
 from src.brains.app.tools.knowledge import register_knowledge_tools
 from src.core.governance import register_governance_tools
-from src.core.proposed import proposed_fields, register_proposed_route
+from src.core.proposed import proposed_sources, register_proposed_route
+from src.core.records import RecordType, ToolTarget, governed_models
 from src.core.registry import Capabilities
 
 READ_PATHS = ("/api/apps/resolve", "/api/apps/default-branch-landing")
@@ -20,7 +21,7 @@ capabilities = Capabilities(
 def register(mcp) -> None:
     register_app_tools(mcp)
     register_knowledge_tools(mcp)
-    register_governance_tools(mcp, {"app_knowledge": AppKnowledge})
+    register_governance_tools(mcp, governed_models(records))
 
 
 def knowledge_title(row) -> str:
@@ -29,6 +30,26 @@ def knowledge_title(row) -> str:
     head = f"{row.app_slug} · {row.knowledge_type}"
     first_line = next((ln.strip() for ln in row.content.splitlines() if ln.strip()), "")
     return f"{head}: {first_line}" if first_line else head
+
+
+records = {
+    "app_knowledge": RecordType(
+        AppKnowledge, knowledge_title, lambda r: r.content, delete="deprecate"
+    ),
+    "app": RecordType(App, lambda r: r.name, lambda r: r.description),
+    "repository": RecordType(
+        Repository, lambda r: r.github_repo, lambda r: r.default_branch_landing
+    ),
+}
+tool_targets = {
+    "capture_knowledge": ToolTarget("app_knowledge", arg="supersedes_id", removes=True),
+    "delete_knowledge": ToolTarget("app_knowledge", removes=True),
+    "onboard_app": ToolTarget(
+        "app", arg="slug", key="slug", removes=True, only_if="replace_existing"
+    ),
+    "update_app": ToolTarget("app", arg="slug", key="slug"),
+    "record_default_branch_landing": ToolTarget("repository", arg="github_repo", key="github_repo"),
+}
 
 
 def register_routes(app) -> None:
@@ -47,15 +68,7 @@ def register_routes(app) -> None:
 
     register_browse_routes(app)
 
-    register_proposed_route(
-        app,
-        {
-            "app_knowledge": (
-                AppKnowledge,
-                lambda r: proposed_fields(r, knowledge_title(r), r.content),
-            )
-        },
-    )
+    register_proposed_route(app, proposed_sources(records))
 
     @app.get("/api/apps/resolve")
     async def resolve_app(coolify_app_uuid: str | None = None, fqdn: str | None = None):

@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from src.brains.infra.models import Combo, Lesson, Rule
+from src.brains.infra.models import Combo, Environment, Lesson, Rule, Version
 from src.brains.infra.repositories.environments import EnvironmentRepository
 from src.brains.infra.repositories.rules import RuleRepository
 from src.brains.infra.services.proposals import propose_lesson, propose_rule
@@ -15,12 +15,31 @@ from src.brains.infra.tools.versions import register_version_tools
 from src.core.address_guard import payload_from_environments
 from src.core.db import get_session_factory
 from src.core.governance import register_governance_tools
-from src.core.proposed import proposed_fields, register_proposed_route
+from src.core.proposed import proposed_sources, register_proposed_route
+from src.core.records import RecordType, ToolTarget, governed_models
 from src.core.registry import Capabilities
 
 capabilities = Capabilities(
     embeddings=False, auth_exact=("/api/health", "/api/environments/addresses"), auth_prefixes=()
 )
+
+records = {
+    "rule": RecordType(Rule, lambda r: r.rule, lambda r: r.reason, delete="deprecate"),
+    "lesson": RecordType(Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
+    "combo": RecordType(Combo, lambda r: r.name, lambda r: r.description, delete="deprecate"),
+    "version": RecordType(Version, lambda r: f"{r.package} {r.canonical}", lambda r: r.reason),
+    "environment": RecordType(Environment, lambda r: r.role, lambda r: r.description),
+}
+tool_targets = {
+    "add_rule": ToolTarget("rule"),
+    "add_lesson": ToolTarget("lesson"),
+    "add_version": ToolTarget("version", arg="package", key="package"),
+    "update_rule": ToolTarget("rule"),
+    "delete_rule": ToolTarget("rule", removes=True),
+    "restore_rule": ToolTarget("rule"),
+    "update_version": ToolTarget("version", arg="package", key="package"),
+    "set_environment": ToolTarget("environment", arg="role", key="role"),
+}
 
 
 def register(mcp) -> None:
@@ -29,7 +48,7 @@ def register(mcp) -> None:
     register_combo_tools(mcp)
     register_lesson_tools(mcp)
     register_environment_tools(mcp)
-    register_governance_tools(mcp, {"rule": Rule, "lesson": Lesson, "combo": Combo})
+    register_governance_tools(mcp, governed_models(records))
 
 
 class InfraLessonProposal(BaseModel):
@@ -95,14 +114,7 @@ def register_routes(app) -> None:
     stay stable — note it includes ``created_at`` (the MCP get_rules tool omits it).
     """
 
-    register_proposed_route(
-        app,
-        {
-            "rule": (Rule, lambda r: proposed_fields(r, r.rule, r.reason)),
-            "lesson": (Lesson, lambda r: proposed_fields(r, r.title, r.content)),
-            "combo": (Combo, lambda r: proposed_fields(r, r.name, r.description)),
-        },
-    )
+    register_proposed_route(app, proposed_sources(records))
 
     @app.get("/api/environments/addresses")
     async def environment_addresses_api():

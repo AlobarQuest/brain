@@ -21,6 +21,8 @@ ARG GIT_SHA=unknown
 ENV GIT_SHA=$GIT_SHA
 
 EXPOSE 8000
+# The admin screen. It has no login: publish it only where the tailnet alone can reach it.
+EXPOSE 8001
 # Self-contained healthcheck (no curl/wget in slim image); Coolify uses this for
 # dockerimage health gating. /api/health returns 503 when the DB is unreachable,
 # which urlopen surfaces as a non-zero exit -> unhealthy.

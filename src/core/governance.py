@@ -10,6 +10,9 @@ from __future__ import annotations
 import hmac
 import json
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -39,7 +42,7 @@ CONFLICT_DUPLICATE = "duplicate"
 CONFLICT_OVERLAP = "overlap"
 CONFLICT_RETIRED_ADDRESS = "retired_address"
 # Conflict kinds that block approval until explicitly acknowledged; overlap is advisory.
-_ACK_REQUIRED_KINDS = (CONFLICT_DUPLICATE, CONFLICT_RETIRED_ADDRESS)
+ACK_REQUIRED_KINDS = (CONFLICT_DUPLICATE, CONFLICT_RETIRED_ADDRESS)
 
 _JSON = sa.JSON().with_variant(JSONB, "postgresql")
 
@@ -109,9 +112,29 @@ def presented_key() -> str | None:
     return req.headers.get("x-brain-key") or req.query_params.get("key")
 
 
+_acting_as_approver: ContextVar[bool] = ContextVar("acting_as_approver", default=False)
+
+
+@contextmanager
+def acting_as_approver() -> Iterator[None]:
+    """Make ``require_approver`` pass inside this block, with no key presented.
+
+    Only the admin app (``src.core.admin``) may use it: that app has no key, because
+    reaching its port is the authorization. A task started inside the block copies the
+    context, so ``onboard_app``'s background job keeps the approver path until it ends.
+    """
+    token = _acting_as_approver.set(True)
+    try:
+        yield
+    finally:
+        _acting_as_approver.reset(token)
+
+
 def require_approver() -> bool:
     from src.core.config import get_settings
 
+    if _acting_as_approver.get():
+        return True
     presented = presented_key()
     if not presented:  # no key, nothing to compare — and no settings load outside a request
         return False
@@ -235,7 +258,7 @@ def finalize_governance(data: dict, flag: ConflictFlag | None) -> None:
         data.pop("reviewed_at", None)
 
 
-def _coerce_record_id(model: type, id: int | str | uuid.UUID) -> int | str | uuid.UUID:
+def coerce_record_id(model: type, id: int | str | uuid.UUID) -> int | str | uuid.UUID:
     """Coerce an incoming MCP-call id to the governed model's actual primary-key type.
 
     Governed models use either an Integer PK (infra/code brains) or a UUID PK (app-brain's
@@ -268,7 +291,7 @@ async def _get_governed_record(
     if model is None:
         return None, {"error": "unknown_record_type", "allowed": list(records)}
     try:
-        pk_id = _coerce_record_id(model, id)
+        pk_id = coerce_record_id(model, id)
     except ValueError:
         return None, {"error": "invalid_id", "record_type": record_type, "id": id}
     rec = await session.get(model, pk_id)
@@ -295,7 +318,7 @@ async def _approve_record(
         if err:
             return err
         if (
-            rec.conflict_kind in _ACK_REQUIRED_KINDS
+            rec.conflict_kind in ACK_REQUIRED_KINDS
             and rec.conflict_acknowledged_at is None
             and not acknowledge_conflict
         ):
@@ -303,7 +326,7 @@ async def _approve_record(
         rec.status = STATUS_APPROVED
         rec.reviewed_by = (reviewed_by or "").strip() or APPROVER_IDENTITY
         rec.reviewed_at = datetime.now(UTC)
-        if rec.conflict_kind in _ACK_REQUIRED_KINDS and acknowledge_conflict:
+        if rec.conflict_kind in ACK_REQUIRED_KINDS and acknowledge_conflict:
             rec.conflict_acknowledged_at = datetime.now(UTC)
         await session.commit()
         return {"approved": True, "record_type": record_type, "id": id, "status": rec.status}
