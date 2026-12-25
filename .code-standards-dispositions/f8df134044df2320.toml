@@ -12,3 +12,9 @@ covers = [
 ]
 reason = "Both tests check the browse_key setting, which this change deletes from src/core/config.py. The matching checks for mcp_access_key_second, contributor_key, and read_key are unchanged in the same file."
 recorded = "2026-12-25T18:58:03+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "Both deleted tests exercise only browse_key, which is gone from src/core/config.py. In that file the hex and must-differ checks for the second, contributor and read keys are unchanged apart from browse_key leaving the validator's field list. They are tested in tests/core/test_config.py (contributor), tests/brains/test_default_branch_landing.py (read) and tests/core/test_second_key.py (second). Hex validation of contributor_key and read_key has no test, and had none before this change."
+recorded = "2026-12-25T19:03:16+00:00"

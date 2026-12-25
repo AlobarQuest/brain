@@ -20,3 +20,9 @@ covers = [
 ]
 reason = "The tests cover only src/brains/app/browse.py and the browse key, which this change deletes. Devon approved retiring brain-gateway, their only caller, on 2026-12-25. The remaining keys' limits are still tested in the auth tests, and tests/core/public_contract.json now pins App Brain's routes without /api/browse."
 recorded = "2026-12-25T18:58:03+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "All six tests assert on src/brains/app/browse.py or BROWSE_KEY, both deleted. The shared code they also ran (auth middleware, serialize_app_profile) keeps its own tests. The read key's limits are tested through create_app in tests/brains/test_default_branch_landing.py and tests/core/test_proposed_endpoint.py (not test_auth.py), and the second key's in test_second_key.py. brain-gateway's retirement is recorded in ~/Projects/retired-projects.md and its repo is archived. public_contract.json no longer lists /api/browse; its test is a subset check, so it would not catch the routes returning."
+recorded = "2026-12-25T19:03:16+00:00"
