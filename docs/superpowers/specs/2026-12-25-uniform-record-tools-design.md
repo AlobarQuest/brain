@@ -99,10 +99,9 @@ hold a title that an update needs.
 
 Any key that can call a brain's MCP tools can use `find` and `history`.
 
-**Open question for Devon:** most Claude Code sessions hold the approver key, so for them nothing waits.
-Only the contributor keys wait, and those exist for App, Infra, and Code Brain. This design applies an
-approver-key `delete` at once, because it can be undone for 90 days. The alternative is that every
-`delete` through MCP waits, and only the admin screen deletes at once.
+**Devon decided** that an approver-key `delete` applies at once, because it can be undone. Most Claude Code
+sessions hold that key, so their updates and deletes don't wait. Only contributor keys wait, and those
+exist for App, Infra, and Code Brain.
 
 ### What an update does
 
