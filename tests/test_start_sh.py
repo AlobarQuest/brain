@@ -2,6 +2,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from src.core.serve import public_config
+
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
@@ -47,12 +49,12 @@ def test_start_sh_bogus_brain_type():
     )
 
 
+def test_start_sh_runs_both_servers():
+    last = (PROJECT_ROOT / "scripts/start.sh").read_text().splitlines()[-1]
+    assert last == "exec python -m src.core.serve"
+
+
 def test_start_sh_disables_websockets():
     """uvicorn logs a websocket upgrade's full target, query string and key included,
     outside the access-log filter. The app serves no websockets, so none are accepted."""
-    uvicorn_line = next(
-        line
-        for line in (PROJECT_ROOT / "scripts/start.sh").read_text().splitlines()
-        if line.startswith("exec uvicorn")
-    )
-    assert "--ws none" in uvicorn_line
+    assert public_config(8000).ws == "none"

@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from src.brains.code.models import Exemplar, Lesson, Rule
+from src.brains.code.models import Exemplar, Lesson, Road, Rule
 from src.brains.code.repositories.exemplars import ExemplarRepository
 from src.brains.code.repositories.lessons import LessonRepository
 from src.brains.code.repositories.roads import RoadRepository
@@ -25,10 +25,26 @@ from src.brains.code.tools.serialize import exemplar_dict, lesson_dict, road_dic
 from src.core.address_guard import fetch_address_book
 from src.core.db import get_session_factory
 from src.core.governance import register_governance_tools
-from src.core.proposed import proposed_fields, register_proposed_route
+from src.core.proposed import proposed_sources, register_proposed_route
+from src.core.records import RecordType, ToolTarget, governed_models
 from src.core.registry import Capabilities
 
 capabilities = Capabilities(embeddings=False, auth_exact=("/api/health",), auth_prefixes=())
+
+records = {
+    "rule": RecordType(Rule, lambda r: r.rule, lambda r: r.reason, delete="deprecate"),
+    "lesson": RecordType(Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
+    "exemplar": RecordType(Exemplar, lambda r: r.label, lambda r: r.note, delete="deprecate"),
+    "road": RecordType(Road, lambda r: r.name, lambda r: r.summary),
+}
+tool_targets = {
+    "add_road": ToolTarget("road", arg="slug", key="slug"),
+    "add_rule": ToolTarget("rule"),
+    "add_lesson": ToolTarget("lesson"),
+    "add_exemplar": ToolTarget("exemplar"),
+    "update_road": ToolTarget("road", arg="slug", key="slug"),
+    "retire_rule": ToolTarget("rule", removes=True),
+}
 
 
 def register(mcp) -> None:
@@ -37,7 +53,7 @@ def register(mcp) -> None:
     register_lesson_tools(mcp)
     register_exemplar_tools(mcp)
     register_search_tools(mcp)
-    register_governance_tools(mcp, {"rule": Rule, "lesson": Lesson, "exemplar": Exemplar})
+    register_governance_tools(mcp, governed_models(records))
 
 
 def _road_rest(r) -> dict:
@@ -85,14 +101,7 @@ def register_routes(app) -> None:
     omit it). Write-back stays on MCP, exactly like the other brains.
     """
 
-    register_proposed_route(
-        app,
-        {
-            "rule": (Rule, lambda r: proposed_fields(r, r.rule, r.reason)),
-            "lesson": (Lesson, lambda r: proposed_fields(r, r.title, r.content)),
-            "exemplar": (Exemplar, lambda r: proposed_fields(r, r.label, r.note)),
-        },
-    )
+    register_proposed_route(app, proposed_sources(records))
 
     @app.get("/api/roads")
     async def list_roads_api(

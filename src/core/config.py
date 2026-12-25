@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     app_env: str = "production"
     port: int = 8000
+    admin_port: int = 8001
     postgres_host: str
     postgres_port: int = 5432
     postgres_user: str

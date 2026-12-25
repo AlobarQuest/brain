@@ -10,4 +10,5 @@ if [ -f "${BRAIN_DIR}/seed.py" ]; then
   python -m "src.brains.${BRAIN_TYPE}.seed" --skip-existing
 fi
 
-exec uvicorn src.core.app:create_app --factory --ws none --host 0.0.0.0 --port "${PORT:-8000}"
+# The public app on $PORT and the admin screen on $ADMIN_PORT, in one process.
+exec python -m src.core.serve

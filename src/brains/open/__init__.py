@@ -1,7 +1,20 @@
+from src.brains.open.models import Thought
 from src.brains.open.tools.thoughts import register_thought_tools
+from src.core.records import RecordType, ToolTarget
 from src.core.registry import Capabilities
 
 capabilities = Capabilities(embeddings=True, auth_exact=("/api/health",), auth_prefixes=())
+
+records = {
+    # Reads here ignore status, so a deprecated thought would still be served.
+    "thought": RecordType(
+        Thought,
+        lambda r: (r.content.strip().splitlines() or [""])[0],
+        lambda r: r.content,
+        delete="permanent",
+    )
+}
+tool_targets = {"capture_thought": ToolTarget("thought")}
 
 
 def register(mcp) -> None:

@@ -2,6 +2,7 @@ from fastmcp import FastMCP
 
 from src.brains.infra.repositories.combos import ComboRepository
 from src.core.db import get_session_factory
+from src.core.governance import STATUS_APPROVED
 
 
 def register_combo_tools(mcp: FastMCP) -> None:
@@ -12,7 +13,8 @@ def register_combo_tools(mcp: FastMCP) -> None:
         async with get_session_factory()() as session:
             repo = ComboRepository(session)
             c = await repo.get_by_name(name)
-            if not c:
+            # Not in the repository: the seed uses get_by_name to find a row of any status.
+            if c is None or c.status != STATUS_APPROVED:
                 return {"error": "not_found", "name": name}
             return {
                 "name": c.name,

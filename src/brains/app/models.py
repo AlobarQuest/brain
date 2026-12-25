@@ -5,10 +5,15 @@ import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import TIMESTAMP, CheckConstraint, ForeignKey, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from src.core.db import Base
-from src.core.governance import GovernanceMixin, governance_check_constraints
+from src.core.governance import (
+    STATUS_APPROVED,
+    STATUS_PROPOSED,
+    GovernanceMixin,
+    governance_check_constraints,
+)
 
 # --- default-branch landing vocabulary ------------------------------------
 # "Does landing a commit on this app's default branch change something that is
@@ -176,3 +181,10 @@ class AppKnowledge(Base, GovernanceMixin):
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
+
+    @validates("status")
+    def _status_sets_is_active(self, _key: str, status: str) -> str:
+        """Keep the two in step. Search reads both, but duplicate detection and its unique
+        index read only is_active, so a rejected chunk left active blocks its own re-capture."""
+        self.is_active = status in (STATUS_PROPOSED, STATUS_APPROVED)
+        return status
