@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
+from fastmcp import FastMCP
 
 from src.core.db import get_session_factory
 from src.core.history import RecordHistory
@@ -131,3 +132,11 @@ async def test_starter_records_land_approved(pg_brain, name, types):
                 assert (row.status, row.authority) == ("approved", "informational")
                 assert (row.proposed_by, row.reviewed_by) == ("seed", "seed")
                 assert row.reviewed_at is not None
+
+
+async def test_starter_rules_show_in_a_normal_read(pg_brain):
+    mcp = FastMCP("t")
+    pg_brain("code").register(mcp)
+    await seed("code")
+    read = (await mcp.call_tool("get_rules", {"road_slug": "meta-discipline"})).structured_content
+    assert len(read["rules"]) == 2

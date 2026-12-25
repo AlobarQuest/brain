@@ -1,0 +1,12 @@
+path = "tests/brains/test_code.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "1 test(s) removed: test_seed_lands_rules_as_approved_roads_stay_ungoverned"
+evidence = [
+    "test_seed_lands_rules_as_approved_roads_stay_ungoverned\nasync def (code_seed_db):\nawait code_seed_module.seed()\nasync with code_seed_db() as session:\nroads = (await session.execute(sa.select(Road))).s…",
+]
+covers = [
+    "e41c2ef55c32b34c",
+]
+reason = "The test ran seed() against a SQLite stand-in without the 'seeded' table that seed() now reads and writes with a Postgres upsert. tests/pg/test_seeding.py runs the real seed() on Postgres: test_starter_records_land_approved checks status, authority, proposed_by, reviewed_by, and reviewed_at for rules, and test_starter_rules_show_in_a_normal_read checks that get_rules returns both meta-discipline rules. The old check that Road has no governance columns tested the model, which this diff doesn't change."
+recorded = "2026-12-25T18:00:50+00:00"

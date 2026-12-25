@@ -1,0 +1,12 @@
+path = "tests/brains/test_open.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "1 test(s) removed: test_open_registers_no_governance_tools"
+evidence = [
+    "test_open_registers_no_governance_tools\ndef ():\n\"\"\"open-brain has no in-place approve/reject/deprecate gate (Sub-B) — promotion\nto a knowledge brain is WS-6.2. EXPECTED_TOOLS above already pins the ex…",
+]
+covers = [
+    "a84e9c40a5d7bcd0",
+]
+reason = "The approved design (docs/superpowers/specs/2026-12-25-uniform-record-tools-design.md) gives Open Brain approve and reject for proposed changes, so the asserted absence is no longer true. EXPECTED_TOOLS in the same file still pins the exact tool set, which has no deprecate, and tests/pg/test_record_tools.py::test_open_decides_changes_but_not_thoughts checks that approve and reject can't decide a thought."
+recorded = "2026-12-25T18:00:51+00:00"

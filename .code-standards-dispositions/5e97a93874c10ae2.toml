@@ -1,0 +1,14 @@
+path = "tests/core/test_proposed_endpoint.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "2 test(s) removed: test_open_brain_has_no_route, test_proposed_sources_match_governed_records"
+evidence = [
+    "test_open_brain_has_no_route\ndef ():\nfrom fastapi import FastAPI\nbrain = importlib.import_module(\"src.brains.open\")\napp = FastAPI()\nif hasattr(brain, \"register_routes\"):\nbrain.register_routes(app)\nass…",
+    "test_proposed_sources_match_governed_records\ndef (monkeypatch, brain_type):\nassert set(_capture_sources(brain_type, monkeypatch)) == set(\n_capture_governed(brain_type, monkeypatch)\n)",
+]
+covers = [
+    "602d6037905a89b2",
+    "8ae72a365dfcb3cd",
+]
+reason = "Open Brain now serves /api/proposed, because it can hold proposed changes (approved design), so test_open_brain_has_no_route is no longer true, and test_each_brain_registers_route covers open instead. test_proposed_sources_match_governed_records was renamed test_proposed_sources_are_the_governed_records_and_changes: same exact-set assertion, plus the change type, and it now covers open too."
+recorded = "2026-12-25T18:00:52+00:00"
