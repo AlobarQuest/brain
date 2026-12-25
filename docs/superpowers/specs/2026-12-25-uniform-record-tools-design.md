@@ -34,8 +34,8 @@ old text.
 ## Approaches
 
 1. **Keep the record and its ID, and move old versions to a history table.** One table serves every
-   record type, and references to an ID keep working. Reads need no change, because the main table
-   holds only what's in use. **Devon chose this one.**
+   record type, and references to an ID keep working. Reads need no change: a deleted row leaves the
+   main table, and existing reads already filter out hidden rows. **Devon chose this one.**
 2. **Create a record for each update and mark the old one superseded.** App Brain's
    `capture_knowledge` works this way. The ID changes with every edit, and unique titles, rule text,
    and slugs block an edit that keeps them.
@@ -72,7 +72,8 @@ addresses into `previous`, for example, and `update` on an environment must do t
 
 | Type | What `add` runs |
 |---|---|
-| Infra: rule, lesson, version | `add_rule`, `add_lesson`, `add_version` |
+| Infra: rule, lesson | `add_rule`, `add_lesson` |
+| Infra: version | `add_version`, and refuses a package that exists, which `add_version` alone overwrites |
 | Infra: environment | `set_environment`, and refuses a role that exists |
 | Infra: combo | A plain insert, because no tool exists. Governed like a lesson. |
 | Code: road, rule, lesson, exemplar | `add_road`, `add_rule`, `add_lesson`, `add_exemplar` |
@@ -83,7 +84,11 @@ addresses into `previous`, for example, and `update` on an environment must do t
 
 `id` also accepts the record's natural key: an app or road slug, a package name, an environment role,
 a combo name, or a repository. An unknown or read-only field returns an error that lists the fields
-that can be set.
+that can be set. `status` and `authority` can't be set: `approve`, `reject`, and `deprecate` change the
+status, and no tool changes the authority today.
+
+`find` returns proposed and hidden records too, each with its status, because a hidden record can still
+hold a title that an update needs.
 
 ### Who can do what
 
@@ -92,6 +97,8 @@ that can be set.
 | Approver key, or the admin screen | As the existing add tools | At once | At once |
 | Contributor key | As the existing add tools | Waits for approval | Refused |
 
+Any key that can call a brain's MCP tools can use `find` and `history`.
+
 **Open question for Devon:** most Claude Code sessions hold the approver key, so for them nothing waits.
 Only the contributor keys wait, and those exist for App, Infra, and Code Brain. This design applies an
 approver-key `delete` at once, because it can be undone for 90 days. The alternative is that every
@@ -99,7 +106,10 @@ approver-key `delete` at once, because it can be undone for 90 days. The alterna
 
 ### What an update does
 
-- It runs the checks that the type's existing tools run, including the retired-address check.
+- The record keeps its status. An update never hides a live record.
+- A retired address is refused unless the caller passes `allow_retired`, as `update_rule` does today.
+- A machine check that duplicates another approved rule's check is refused as `duplicate`.
+- An approver can raise a rule to BLOCK, or a lesson to CRITICAL, at once.
 - App Brain knowledge and Open Brain thoughts get a rebuilt embedding and metadata when their text
   changes. If OpenRouter fails, nothing is saved.
 - App Brain knowledge also gets a new `content_hash`, which duplicate detection reads.
@@ -118,6 +128,8 @@ approver-key `delete` at once, because it can be undone for 90 days. The alterna
 
 - `version` is the number that `history` shows for an entry. It isn't the governance `version` column,
   which no code updates.
+- Restoring an old version of a live record brings back its editable fields. Its status and approval
+  details don't change, so a restore can't approve or hide anything.
 - Restoring a deleted record puts it back with its ID, status, and embedding. Without a `version`, it
   uses the last one.
 - If another record now uses the title or slug, it returns `duplicate` and changes nothing.
@@ -126,7 +138,7 @@ approver-key `delete` at once, because it can be undone for 90 days. The alterna
 ## Changes that wait for approval
 
 A contributor's update or delete is saved in a `pending_changes` table, and the live record doesn't
-change. It appears in `/api/proposed` with the record type `change`, its own ID, and a summary of the
+change. A proposed update shows only the fields that change. It appears in `/api/proposed` with the record type `change`, its own ID, and a summary of the
 old and new text. The estate dashboard can then approve or reject it with no code change, except as
 noted next.
 
@@ -134,6 +146,9 @@ Approving applies the change, and builds any new embedding at that point. If Ope
 change stays pending and the live record doesn't change. If the record changed after the proposal,
 approving returns `conflict_unacknowledged` until the reviewer acknowledges it. The admin screen can
 acknowledge it. The estate dashboard can't: it offers that checkbox only for `duplicate` conflicts.
+
+`/api/proposed` cuts a summary at 500 characters. A longer change starts its summary with a note to review
+it on the admin screen, which shows the full text.
  Open Brain gains `approve`, `reject`, and
 `/api/proposed` for these changes; `capture_thought` still saves at once.
 
@@ -151,6 +166,11 @@ full old row.
 - A daily job in the public app purges versions 90 days after they were replaced or deleted.
   `HISTORY_DAYS` sets the period.
 - A restore is itself a change, so it can be undone.
+- 90 days is how long a record can be restored, not a promise that every copy is gone. `admin_log` keeps
+  its copies, because it's the long-term trail of writes made on the admin screen.
+- For a secret or private text captured by mistake, the admin screen has **Erase for good**. It removes
+  the record, its history, its pending changes, and its text in `admin_log`. It has no undo, and agents
+  don't get it.
 
 ## Starter data
 
@@ -164,8 +184,9 @@ that exist in the files at that point.
 - Each record page gets **Edit**, **Delete**, and **History**, with a form field for each editable
   field.
 - The pending page shows a change as old and new text.
-- The admin-only `delete_permanently` tool is removed. Deleting a thought becomes recoverable.
-- `admin_log` stays, but stops copying the old record, because the copy would outlive the 90 days.
+- **Erase for good** replaces the admin-only `delete_permanently` tool. Deleting a thought becomes
+  recoverable.
+- `admin_log` doesn't change.
 
 ## Database changes
 
