@@ -15,13 +15,16 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 from sqlalchemy import CheckConstraint, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
+
+if TYPE_CHECKING:
+    from src.core.changes import Changes
 
 # --- vocabulary -----------------------------------------------------------
 STATUS_PROPOSED = "proposed"
@@ -44,7 +47,7 @@ CONFLICT_RETIRED_ADDRESS = "retired_address"
 # Conflict kinds that block approval until explicitly acknowledged; overlap is advisory.
 ACK_REQUIRED_KINDS = (CONFLICT_DUPLICATE, CONFLICT_RETIRED_ADDRESS)
 
-_JSON = sa.JSON().with_variant(JSONB, "postgresql")
+JSON = sa.JSON().with_variant(JSONB, "postgresql")
 
 
 def governance_check_constraints(tablename: str) -> tuple[CheckConstraint, ...]:
@@ -77,7 +80,7 @@ class GovernanceMixin:
     reviewed_by: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     applicability: Mapped[dict] = mapped_column(
-        _JSON, nullable=False, server_default=sa.text("'{}'")
+        JSON, nullable=False, server_default=sa.text("'{}'")
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=sa.text("1"))
     conflict_note: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -372,9 +375,13 @@ async def _deprecate_record(records: dict[str, type], record_type: str, id: int 
         return {"deprecated": True, "record_type": record_type, "id": id}
 
 
-def register_governance_tools(mcp, records: dict[str, type]) -> None:
+def register_governance_tools(
+    mcp, records: dict[str, type], *, changes: Changes | None = None, deprecate: bool = True
+) -> None:
     """Register approve/reject/deprecate for a brain's governed record types.
-    `records` maps a record_type name → its GovernanceMixin model class."""
+    `records` maps a record_type name → its GovernanceMixin model class. With `changes`,
+    approve and reject also decide proposed updates and deletes, as the type `change`."""
+    from src.core.changes import CHANGE_TYPE, PendingChange
 
     @mcp.tool()
     async def approve(
@@ -389,6 +396,8 @@ def register_governance_tools(mcp, records: dict[str, type]) -> None:
         an overlap flag is advisory and never blocks. id is int for Integer-PK record
         types (infra/code brains) or a UUID string for UUID-PK types (e.g. app_knowledge).
         reviewed_by optionally names the human reviewer (blank → the approver identity)."""
+        if changes and record_type == CHANGE_TYPE:
+            return await changes.approve(id, acknowledge_conflict, reviewed_by)
         return await _approve_record(records, record_type, id, acknowledge_conflict, reviewed_by)
 
     @mcp.tool()
@@ -398,9 +407,17 @@ def register_governance_tools(mcp, records: dict[str, type]) -> None:
         """Reject a proposed record (→ deprecated). APPROVER KEY ONLY. The reason
         is appended to conflict_note (prefixed REJECTED:), preserving any flag.
         reviewed_by optionally names the human reviewer (blank → the approver identity)."""
+        if changes and record_type == CHANGE_TYPE:
+            if require_approver() and (error := await changes.check_open(id)):
+                return error
+            decidable = {CHANGE_TYPE: PendingChange}
+            return await _reject_record(decidable, record_type, id, reason, reviewed_by)
         return await _reject_record(records, record_type, id, reason, reviewed_by)
 
-    @mcp.tool()
-    async def deprecate(record_type: str, id: int | str) -> dict:
+    if not deprecate:
+        return
+
+    @mcp.tool(name="deprecate")
+    async def deprecate_record(record_type: str, id: int | str) -> dict:
         """Deprecate an approved record (approved→deprecated). APPROVER KEY ONLY."""
         return await _deprecate_record(records, record_type, id)

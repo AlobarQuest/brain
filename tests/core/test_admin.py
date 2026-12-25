@@ -10,6 +10,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 import src.core.governance as governance
+from src.core import changes
 from src.core import record_store as store
 from src.core.admin import audit, forms
 from src.core.admin.app import create_admin_app, router
@@ -97,6 +98,7 @@ async def client(settings):
     async with get_engine().begin() as conn:
         await conn.run_sync(_Base.metadata.create_all)
         await conn.run_sync(audit.Base.metadata.create_all)
+        await conn.run_sync(changes.Base.metadata.create_all)
     app = create_admin_app(_StubBrain())
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://admin:8101", headers=ORIGIN

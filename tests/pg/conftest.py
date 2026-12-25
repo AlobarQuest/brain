@@ -144,9 +144,11 @@ async def pg_brain(pg_server, pg_template, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fake_openrouter(monkeypatch):
-    """Embeddings and metadata without the network. Set ``fake["error"]`` to make it fail."""
+    """Embeddings, metadata, and the address book without the network. Set ``fake["error"]`` to make it fail."""
     from src.brains.app.tools import knowledge
     from src.brains.open.tools import thoughts
+    from src.core import address_guard
+    from src.core.address_guard import AddressBook
 
     fake: dict = {"error": None}
 
@@ -159,6 +161,7 @@ def fake_openrouter(monkeypatch):
     async def metadata(_text: str) -> dict:
         return {"topics": ["new"], "type": "idea"}
 
+    monkeypatch.setattr(address_guard, "_cache", (float("inf"), AddressBook({}, {})))
     monkeypatch.setattr(knowledge, "embed", Client().embed)
     monkeypatch.setattr(knowledge, "extract_metadata", metadata)
     monkeypatch.setattr(thoughts, "get_embeddings_client", lambda _settings: Client())

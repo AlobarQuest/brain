@@ -15,6 +15,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from src.core.governance import GovernanceMixin, governance_check_constraints
 from src.core.proposed import SUMMARY_MAX, proposed_fields, register_proposed_route
+from src.core.records import governed_models
 from src.core.registry import Capabilities
 
 APPROVER_KEY = "a" * 64
@@ -193,23 +194,13 @@ def test_app_id_serialised_as_string():
     assert proposed_fields(row, "t", "s")["id"] == str(uid)
 
 
-@pytest.mark.parametrize("brain_type", ["app", "infra", "code"])
-def test_each_governed_brain_registers_route(brain_type):
+@pytest.mark.parametrize("brain_type", ["app", "infra", "code", "open"])
+def test_each_brain_registers_route(brain_type):
     from fastapi import FastAPI
 
     app = FastAPI()
     importlib.import_module(f"src.brains.{brain_type}").register_routes(app)
     assert "/api/proposed" in {getattr(r, "path", None) for r in app.routes}
-
-
-def test_open_brain_has_no_route():
-    from fastapi import FastAPI
-
-    brain = importlib.import_module("src.brains.open")
-    app = FastAPI()
-    if hasattr(brain, "register_routes"):
-        brain.register_routes(app)
-    assert "/api/proposed" not in {getattr(r, "path", None) for r in app.routes}
 
 
 def _capture_sources(brain_type, monkeypatch):
@@ -222,18 +213,6 @@ def _capture_sources(brain_type, monkeypatch):
         brain, "register_proposed_route", lambda app, sources: captured.update(sources)
     )
     brain.register_routes(FastAPI())
-    return captured
-
-
-def _capture_governed(brain_type, monkeypatch):
-    from fastmcp import FastMCP
-
-    brain = importlib.import_module(f"src.brains.{brain_type}")
-    captured: dict = {}
-    monkeypatch.setattr(
-        brain, "register_governance_tools", lambda mcp, records: captured.update(records)
-    )
-    brain.register(FastMCP("t"))
     return captured
 
 
@@ -274,8 +253,8 @@ def test_real_brain_serializers(monkeypatch, brain_type, record_type, row, title
     assert out["summary"] == summary
 
 
-@pytest.mark.parametrize("brain_type", ["app", "infra", "code"])
-def test_proposed_sources_match_governed_records(monkeypatch, brain_type):
-    assert set(_capture_sources(brain_type, monkeypatch)) == set(
-        _capture_governed(brain_type, monkeypatch)
-    )
+@pytest.mark.parametrize("brain_type", ["app", "infra", "code", "open"])
+def test_proposed_sources_are_the_governed_records_and_changes(monkeypatch, brain_type):
+    records = importlib.import_module(f"src.brains.{brain_type}").records
+    expected = {*governed_models(records), "change"}
+    assert set(_capture_sources(brain_type, monkeypatch)) == expected

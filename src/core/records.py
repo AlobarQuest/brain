@@ -7,8 +7,8 @@ appears in each of them with no further code.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +31,17 @@ class RecordError(Exception):
         self.payload = {"error": error, **details}
 
 
+@dataclass(frozen=True, eq=False)  # compared by identity, because names is a dict
+class Add:
+    """How a type gains a record: its brain's own add tool, or a function when it has none."""
+
+    tool: str = ""
+    key: str = ""  # the input that holds the record's key, when it isn't named like the column
+    names: Mapping[str, str] = field(default_factory=dict)  # field name to the tool's own name
+    hidden: tuple[str, ...] = ()  # tool inputs that would change another record
+    run: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] | None = None
+
+
 @dataclass(frozen=True)
 class RecordType:
     model: type
@@ -40,11 +51,17 @@ class RecordType:
     # brain whose reads ignore status. None: the admin screen offers no delete.
     delete: Literal["deprecate", "permanent"] | None = None
     key: str = "id"  # the column people know the record by; a call may use it as the id
+    key_form: Callable[[str], str | None] | None = None  # how a caller's key is stored
+    add: Add | None = None
     editable: tuple[str, ...] = ()  # what an update can set, by attribute name
     derived: tuple[str, ...] = ()  # what enrich and prepare fill in from the editable ones
     enrich: Enrich | None = None
     prepare: Prepare | None = None
     guard_addresses: bool = True  # refuse a retired host address in an update
+
+    def stored_key(self, value: Any) -> str:
+        """A natural key from a caller, as the ``key`` column holds it."""
+        return (self.key_form and self.key_form(str(value))) or str(value)
 
 
 @dataclass(frozen=True)

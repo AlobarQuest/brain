@@ -21,7 +21,7 @@ from src.core.records import RecordError, RecordType
 _CHANGES = {"UPDATE": "updated", "DELETE": "deleted"}
 
 
-def _column_names(model: type) -> dict[str, str]:
+def column_names(model: type) -> dict[str, str]:
     """Attribute name to column name, embeddings included."""
     return {attr.key: attr.columns[0].name for attr in sa.inspect(model).column_attrs}
 
@@ -39,7 +39,7 @@ def readable(record: RecordType, entry: RecordHistory) -> dict[str, Any]:
 
 
 def title(record: RecordType, entry: RecordHistory) -> str:
-    names = _column_names(record.model)
+    names = column_names(record.model)
     return record.title(SimpleNamespace(**{k: entry.snapshot.get(c) for k, c in names.items()}))
 
 
@@ -53,7 +53,7 @@ def describe(entry: RecordHistory) -> dict[str, Any]:
 
 
 def editable(record: RecordType, snapshot: dict[str, Any]) -> dict[str, Any]:
-    names = _column_names(record.model)
+    names = column_names(record.model)
     return {k: snapshot.get(names[k]) for k in record.editable}
 
 
@@ -61,7 +61,7 @@ def with_values_of(
     record: RecordType, snapshot: dict[str, Any], older: dict[str, Any]
 ) -> dict[str, Any]:
     """``snapshot`` with the editable and derived values of ``older``, and its own status."""
-    names = _column_names(record.model)
+    names = column_names(record.model)
     wanted = {names[k] for k in (*record.editable, *record.derived)}
     return snapshot | {k: v for k, v in older.items() if k in wanted}
 
@@ -132,11 +132,13 @@ async def last_deleted(
             return entry
     if record.key == "id":
         return None
-    key = _column_names(record.model)[record.key]
-    return await session.scalar(stmt.where(RecordHistory.snapshot[key].astext == str(id)))
+    key = column_names(record.model)[record.key]
+    return await session.scalar(
+        stmt.where(RecordHistory.snapshot[key].astext == record.stored_key(id))
+    )
 
 
-def _references(records: dict[str, RecordType], model: type) -> Iterator[tuple[str, sa.ForeignKey]]:
+def references(records: dict[str, RecordType], model: type) -> Iterator[tuple[str, sa.ForeignKey]]:
     """Each foreign key in another record type that points at ``model``."""
     table = sa.inspect(model).local_table
     for name, record in records.items():
@@ -150,7 +152,7 @@ async def blocking(
 ) -> dict[str, int]:
     """How many records of each type refer to ``row`` and stop it from being deleted."""
     counts = {}
-    for name, key in _references(records, type(row)):
+    for name, key in references(records, type(row)):
         if key.ondelete == "CASCADE":
             continue
         value = getattr(row, key.column.name)
@@ -175,7 +177,7 @@ async def along_with(
 ) -> list[RecordHistory]:
     """The versions of records that went because ``last``, which they refer to, was deleted."""
     entries: list[RecordHistory] = []
-    for name, key in _references(records, record.model):
+    for name, key in references(records, record.model):
         if key.ondelete != "CASCADE":
             continue
         entries += await session.scalars(
@@ -211,7 +213,7 @@ async def values(
         .columns(*(sa.column(c.name, c.type) for c in known))
     )
     row = (await session.execute(stmt)).mappings().one()
-    names = _column_names(record.model)
+    names = column_names(record.model)
     return {attr: row[name] for attr, name in names.items() if name in row}
 
 

@@ -24,9 +24,9 @@ from src.brains.code.tools.search import register_search_tools
 from src.brains.code.tools.serialize import exemplar_dict, lesson_dict, road_dict, rule_dict
 from src.core.address_guard import fetch_address_book
 from src.core.db import get_session_factory
-from src.core.governance import register_governance_tools
 from src.core.proposed import proposed_sources, register_proposed_route
-from src.core.records import RecordType, ToolTarget, governed_models
+from src.core.record_tools import register_record_tools
+from src.core.records import Add, RecordType, ToolTarget
 from src.core.registry import Capabilities
 
 capabilities = Capabilities(embeddings=False, auth_exact=("/api/health",), auth_prefixes=())
@@ -37,6 +37,7 @@ records = {
         lambda r: r.rule,
         lambda r: r.reason,
         delete="deprecate",
+        add=Add("add_rule"),
         editable=(
             "road_slug",
             "category",
@@ -54,6 +55,7 @@ records = {
         lambda r: r.title,
         lambda r: r.content,
         delete="deprecate",
+        add=Add("add_lesson"),
         editable=("road_slug", "title", "content", "tags", "source_app"),
     ),
     "exemplar": RecordType(
@@ -61,6 +63,7 @@ records = {
         lambda r: r.label,
         lambda r: r.note,
         delete="deprecate",
+        add=Add("add_exemplar"),
         editable=("road_slug", "label", "location", "note"),
     ),
     "road": RecordType(
@@ -68,6 +71,7 @@ records = {
         lambda r: r.name,
         lambda r: r.summary,
         key="slug",
+        add=Add("add_road"),
         editable=(
             "slug",
             "name",
@@ -99,7 +103,7 @@ def register(mcp) -> None:
     register_lesson_tools(mcp)
     register_exemplar_tools(mcp)
     register_search_tools(mcp)
-    register_governance_tools(mcp, governed_models(records))
+    register_record_tools(mcp, records)
 
 
 def _road_rest(r) -> dict:

@@ -11,6 +11,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, get_args, get_type_hints
 
@@ -67,11 +68,30 @@ def _checked(record: RecordType, fields: dict[str, Any]) -> dict[str, Any]:
         ) from exc
 
 
-async def _enriched(record: RecordType, changed: dict[str, Any]) -> dict[str, Any]:
-    if record.enrich is None:
+@dataclass(frozen=True)
+class Edit:
+    """A checked update: the record as it was read, and the values that differ."""
+
+    record_type: str
+    record: RecordType
+    row: Any
+    changed: dict[str, Any]
+    hits: AddressHits
+
+    @property
+    def id(self) -> RecordId:
+        return plain_id(self.row.id)
+
+    def unchanged(self) -> dict:
+        return {"updated": False, "record_type": self.record_type, "id": self.id}
+
+
+async def enrich(edit: Edit) -> dict[str, Any]:
+    """The embedding and metadata for the new text, for a type that has them."""
+    if edit.record.enrich is None:
         return {}
     try:
-        return await record.enrich(changed)
+        return await edit.record.enrich(edit.changed)
     except RecordError:
         raise
     except Exception as exc:
@@ -87,7 +107,7 @@ def _texts(value: Any) -> Iterator[str]:
             yield from _texts(item)
 
 
-def _reported[**P](method: Callable[P, Awaitable[dict]]) -> Callable[P, Awaitable[dict]]:
+def reported[**P](method: Callable[P, Awaitable[dict]]) -> Callable[P, Awaitable[dict]]:
     @functools.wraps(method)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> dict:
         try:
@@ -98,7 +118,7 @@ def _reported[**P](method: Callable[P, Awaitable[dict]]) -> Callable[P, Awaitabl
     return wrapper
 
 
-async def _explain(exc: IntegrityError, model: type, row_id: Any, values: dict[str, Any]) -> None:
+async def explain(exc: IntegrityError, model: type, row_id: Any, values: dict[str, Any]) -> None:
     """Raise the RecordError that says which value the database refused, or return."""
     refused = getattr(exc.orig, "__cause__", None)  # asyncpg's own error, with the detail
     code = getattr(refused, "sqlstate", None)
@@ -107,7 +127,9 @@ async def _explain(exc: IntegrityError, model: type, row_id: Any, values: dict[s
     fields = [c.strip() for c in named[1].split(",")] if named else []
     if code == _UNIQUE:
         other = await _holder(model, row_id, {c: values[c] for c in fields if c in values})
-        raise RecordError("duplicate", fields=fields, id=_plain_id(other)) from exc
+        raise RecordError(
+            "duplicate", fields=fields, id=other if other is None else plain_id(other)
+        ) from exc
     if code == _FOREIGN_KEY:
         in_use = "still referenced" in detail
         raise RecordError("in_use" if in_use else "unknown_reference", fields=fields) from exc
@@ -126,8 +148,8 @@ async def _holder(model: type, row_id: Any, values: dict[str, Any]) -> Any | Non
         return await session.scalar(sa.select(table.c.id).where(*same, table.c.id != row_id))
 
 
-def _plain_id(value: Any) -> RecordId | None:
-    return value if value is None or isinstance(value, int) else str(value)
+def plain_id(value: Any) -> RecordId:
+    return value if isinstance(value, int) else str(value)
 
 
 class RecordService:
@@ -141,22 +163,29 @@ class RecordService:
         return self.records[name]
 
     async def resolve(
-        self, session: AsyncSession, record_type: str, id: RecordId, *, lock: bool = False
+        self,
+        session: AsyncSession,
+        record_type: str,
+        id: RecordId,
+        *,
+        lock: bool = False,
+        by_key: bool = False,
     ) -> Any:
-        """The row a caller named by its id or its natural key. Raises ``not_found``."""
+        """The row a caller named by its id or its natural key. Raises ``not_found``.
+        ``by_key`` allows only the natural key."""
         record = self.record_type(record_type)
         model = record.model
         row = None
         if record.key != "id":
-            stmt = sa.select(model).where(getattr(model, record.key) == str(id))
+            stmt = sa.select(model).where(getattr(model, record.key) == record.stored_key(id))
             row = await session.scalar(stmt.with_for_update() if lock else stmt)
-        if row is None and (key := store.usable_id(model, id)) is not None:
+        if row is None and not by_key and (key := store.usable_id(model, id)) is not None:
             row = await session.get(model, key, with_for_update=lock or None)
         if row is None:
             raise RecordError("not_found", record_type=record_type, id=id)
         return row
 
-    @_reported
+    @reported
     async def find(self, record_type: str, text: str = "", limit: int = 20) -> dict:
         record = self.record_type(record_type)
         rows, _ = await store.list_records(
@@ -165,7 +194,7 @@ class RecordService:
         return {"records": [self._entry(record, row) for row in rows]}
 
     def _entry(self, record: RecordType, row: Any) -> dict:
-        entry = {"id": _plain_id(row.id), "title": record.title(row)}
+        entry = {"id": plain_id(row.id), "title": record.title(row)}
         if record.key != "id":
             entry[record.key] = getattr(row, record.key)
         if store.has_status(record):
@@ -183,7 +212,19 @@ class RecordService:
             raise RecordError(**refusal(hits))
         return hits
 
-    @_reported
+    async def plan_update(
+        self, record_type: str, id: RecordId, fields: dict[str, Any], allow_retired: bool
+    ) -> Edit:
+        """Check an update without writing it. Raises when the update can't be made."""
+        record = self.record_type(record_type)
+        wanted = _checked(record, fields)
+        async with get_session_factory()() as session:
+            row = await self.resolve(session, record_type, id)
+        changed = {k: v for k, v in wanted.items() if getattr(row, k) != v}
+        hits = await self._guard(record, changed, allow_retired)
+        return Edit(record_type, record, row, changed, hits)
+
+    @reported
     async def update(
         self,
         record_type: str,
@@ -192,34 +233,36 @@ class RecordService:
         *,
         allow_retired: bool = False,
     ) -> dict:
-        record = self.record_type(record_type)
-        wanted = _checked(record, fields)
+        edit = await self.plan_update(record_type, id, fields, allow_retired)
+        if not edit.changed:
+            return edit.unchanged()
+        search_data = await enrich(edit)
         async with get_session_factory()() as session:
-            row = await self.resolve(session, record_type, id)
-        changed = {k: v for k, v in wanted.items() if getattr(row, k) != v}
-        if not changed:
-            return {"updated": False, "record_type": record_type, "id": _plain_id(row.id)}
-        hits = await self._guard(record, changed, allow_retired)
-        enriched = await _enriched(record, changed)
-        async with get_session_factory()() as session:
-            row = await self.resolve(session, record_type, _plain_id(row.id) or id, lock=True)
-            values = changed | enriched
-            if record.prepare:
-                values |= await record.prepare(session, row, changed)
-            changed = {k: values[k] for k in changed if getattr(row, k) != values[k]}
-            if not changed:  # another caller got there first, or prepare undid it
-                return {"updated": False, "record_type": record_type, "id": _plain_id(row.id)}
-            await self._refuse_duplicate_check(session, record, row.id, changed.get("check"))
-            await self._write(session, record, row, values)
-            version = await self._latest_version(session, record_type, row.id)
+            result = await self.write_update(session, edit, search_data)
             await session.commit()
+        return result
+
+    async def write_update(
+        self, session: AsyncSession, edit: Edit, search_data: dict[str, Any]
+    ) -> dict:
+        """Make a planned update. The caller commits."""
+        record, changed = edit.record, edit.changed
+        row = await self.resolve(session, edit.record_type, edit.id, lock=True)
+        values = changed | search_data
+        if record.prepare:
+            values |= await record.prepare(session, row, changed)
+        changed = {k: values[k] for k in changed if getattr(row, k) != values[k]}
+        if not changed:  # another caller got there first, or prepare undid it
+            return edit.unchanged()
+        await self._refuse_duplicate_check(session, record, row.id, changed.get("check"))
+        await self._write(session, record, row, values)
         return {
             "updated": True,
-            "record_type": record_type,
-            "id": _plain_id(row.id),
+            "record_type": edit.record_type,
+            "id": edit.id,
             "changed": list(changed),
-            "replaced_version": version,
-            **hint_only(hits),
+            "replaced_version": await self.latest_version(session, edit.record_type, row.id),
+            **hint_only(edit.hits),
         }
 
     async def _write(
@@ -244,14 +287,15 @@ class RecordService:
             await session.flush()
         except IntegrityError as exc:
             await session.rollback()
-            await _explain(exc, record.model, row_id, now)
+            await explain(exc, record.model, row_id, now)
             raise
 
     async def _refuse_duplicate_check(
         self, session: AsyncSession, record: RecordType, id: Any, check: dict | None
     ) -> None:
         """Refuse a machine check that another approved rule already has."""
-        if not check:
+        # A judgment check has no fixed shape, so an identical one isn't a duplicate rule.
+        if not check or check.get("kind") == "judgment":
             return
         flag = await find_conflicts(
             session,
@@ -264,41 +308,46 @@ class RecordService:
         if flag:
             raise RecordError("duplicate", fields=["check"], note=flag.note)
 
-    async def _latest_version(self, session: AsyncSession, record_type: str, id: Any) -> int:
+    async def latest_version(self, session: AsyncSession, record_type: str, id: Any) -> int:
         """The newest saved version of a record, or 0 when it has never changed."""
         newest = sa.select(sa.func.max(RecordHistory.id)).where(
             RecordHistory.record_type == record_type, RecordHistory.record_id == str(id)
         )
         return await session.scalar(newest) or 0
 
-    @_reported
+    @reported
     async def delete(self, record_type: str, id: RecordId) -> dict:
-        """Take a record out of its table. History keeps it, with whatever goes along with it."""
-        record = self.record_type(record_type)
         async with get_session_factory()() as session:
-            row = await self.resolve(session, record_type, id, lock=True)
-            row_id = row.id
-            used_by = await versions.blocking(session, self.records, row)
-            if used_by:
-                raise RecordError("in_use", used_by=used_by)
-            try:
-                await session.execute(sa.delete(record.model).where(record.model.id == row_id))
-            except IntegrityError as exc:  # another caller added a reference since the count
-                await session.rollback()
-                await _explain(exc, record.model, row_id, {})
-                raise
-            version = await self._latest_version(session, record_type, row_id)
-            along = await versions.deleted_along(session, version)
+            result = await self.write_delete(session, record_type, id)
             await session.commit()
+        return result
+
+    async def write_delete(self, session: AsyncSession, record_type: str, id: RecordId) -> dict:
+        """Take a record out of its table. History keeps it, with whatever goes along with it.
+        The caller commits."""
+        record = self.record_type(record_type)
+        row = await self.resolve(session, record_type, id, lock=True)
+        row_id = row.id
+        used_by = await versions.blocking(session, self.records, row)
+        if used_by:
+            raise RecordError("in_use", used_by=used_by)
+        try:
+            await session.execute(sa.delete(record.model).where(record.model.id == row_id))
+        except IntegrityError as exc:  # another caller added a reference since the count
+            await session.rollback()
+            await explain(exc, record.model, row_id, {})
+            raise
+        version = await self.latest_version(session, record_type, row_id)
+        along = await versions.deleted_along(session, version)
         return {
             "deleted": True,
             "record_type": record_type,
-            "id": _plain_id(row_id),
+            "id": plain_id(row_id),
             "version": version,
             **({"also_deleted": along} if along else {}),
         }
 
-    @_reported
+    @reported
     async def history(self, record_type: str, id: RecordId | None = None, limit: int = 50) -> dict:
         """Old versions of one record, newest first. Without an id, the deleted records."""
         record = self.record_type(record_type)
@@ -323,13 +372,13 @@ class RecordService:
             entries = await versions.of_record(session, record_type, row_id, limit)
         return {
             "record_type": record_type,
-            "id": _plain_id(row_id),
+            "id": plain_id(row_id),
             "versions": [
                 versions.describe(e) | {"record": versions.readable(record, e)} for e in entries
             ],
         }
 
-    @_reported
+    @reported
     async def restore(
         self,
         record_type: str,
@@ -364,14 +413,14 @@ class RecordService:
         old = await versions.values(session, record, entry.snapshot)
         old = {k: v for k, v in old.items() if k in record.editable or k in record.derived}
         changed = {k: old[k] for k in record.editable if k in old and getattr(row, k) != old[k]}
-        result = {"record_type": record_type, "id": _plain_id(row.id), "version": version}
+        result = {"record_type": record_type, "id": plain_id(row.id), "version": version}
         if not changed:
             return {"restored": False, **result}
         hits = await self._guard(record, changed, allow_retired)
         prepared = await record.prepare(session, row, changed) if record.prepare else {}
         await self._refuse_duplicate_check(session, record, row.id, changed.get("check"))
         await self._write(session, record, row, prepared | old)
-        replaced = await self._latest_version(session, record_type, row.id)
+        replaced = await self.latest_version(session, record_type, row.id)
         return {"restored": True, **result, "replaced_version": replaced, **hint_only(hits)}
 
     async def _put_back(
@@ -401,13 +450,13 @@ class RecordService:
             except IntegrityError as exc:
                 await session.rollback()
                 now = {c.name: typed.get(k) for k, c in store.columns(kind.model).items()}
-                await _explain(exc, kind.model, typed["id"], now)
+                await explain(exc, kind.model, typed["id"], now)
                 raise
         counts = Counter(e.record_type for e in along)
         return {
             "restored": True,
             "record_type": record_type,
-            "id": _plain_id(row_id),
+            "id": plain_id(row_id),
             "version": version or last.id,
             **({"also_restored": dict(counts)} if counts else {}),
         }

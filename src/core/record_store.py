@@ -32,7 +32,7 @@ def _select(model: type) -> sa.Select:
     return sa.select(model).options(load_only(*(getattr(model, k) for k in columns(model))))
 
 
-def _plain(value: Any) -> Any:
+def plain(value: Any) -> Any:
     if isinstance(value, datetime | date):
         return value.isoformat()
     return str(value) if isinstance(value, uuid.UUID) else value
@@ -40,7 +40,7 @@ def _plain(value: Any) -> Any:
 
 def as_dict(row: Any) -> dict[str, Any]:
     """Column name to JSON-ready value."""
-    return {col.name: _plain(getattr(row, key)) for key, col in columns(type(row)).items()}
+    return {col.name: plain(getattr(row, key)) for key, col in columns(type(row)).items()}
 
 
 def has_status(record: RecordType) -> bool:

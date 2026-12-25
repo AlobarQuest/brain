@@ -10,10 +10,13 @@ from fastmcp.exceptions import FastMCPError
 from fastmcp.tools.base import Tool
 
 from src.core import record_store as store
+from src.core.address_guard import fetch_address_book
 from src.core.admin import audit
+from src.core.changes import CHANGE, CHANGE_TYPE
 from src.core.db import get_session_factory
 from src.core.governance import acting_as_approver, coerce_record_id, require_approver
 from src.core.history import ACTOR_ADMIN, acting_as
+from src.core.record_service import RecordService
 from src.core.records import RecordType, ToolTarget
 
 DELETE_TOOL = "delete_permanently"
@@ -23,9 +26,13 @@ _CORE_TARGETS = {
     "reject": ToolTarget(None, removes=True),
     "deprecate": ToolTarget(None, removes=True),
     DELETE_TOOL: ToolTarget(None, removes=True),
+    "add": ToolTarget(None),
+    "update": ToolTarget(None),
+    "delete": ToolTarget(None, removes=True),
+    "restore": ToolTarget(None),
 }
 # A tool is a write unless its name says it reads, so an unfamiliar name gets logged.
-_READ_PREFIXES = ("get_", "list_", "search")
+_READ_PREFIXES = ("get_", "list_", "search", "find", "history")
 _READ_SUFFIXES = ("_status", "_stats")
 
 
@@ -81,10 +88,14 @@ class ToolRunner:
     """A brain's tools, plus the admin-only delete, on a FastMCP server nothing else can reach."""
 
     def __init__(self, brain: Any) -> None:
-        self.records: dict[str, RecordType] = getattr(brain, "records", {})
+        self.records: dict[str, RecordType] = {
+            **getattr(brain, "records", {}),
+            CHANGE_TYPE: CHANGE,
+        }
         self._targets = {**getattr(brain, "tool_targets", {}), **_CORE_TARGETS}
         self._mcp = FastMCP("brain-admin")
         brain.register(self._mcp)
+        self.service = RecordService(getattr(brain, "records", {}), fetch_address_book)
         _register_delete(self._mcp, self.records)
 
     async def tools(self) -> list[Tool]:
@@ -107,6 +118,8 @@ class ToolRunner:
             return Affected(record_type)
         record = self.records.get(record_type or "")
         row = await store.find(record, value, target.key) if record else None
+        if record and row is None and target.record_type is None and record.key != "id":
+            row = await store.find(record, record.stored_key(value), record.key)
         removes = target.removes
         if target.only_if:  # without a record to replace, the call is a plain add
             removes = removes and args.get(target.only_if) is True and row is not None

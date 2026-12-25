@@ -4,7 +4,9 @@ import re
 
 import httpx
 from fastmcp import FastMCP
+from pydantic import BaseModel, ConfigDict, Field
 
+from src.brains.open.models import Thought
 from src.brains.open.repositories.thoughts import ThoughtRepository
 from src.core.config import get_settings
 from src.core.db import get_session_factory
@@ -93,41 +95,60 @@ async def enrich_thought(changed: dict) -> dict:
     return {"embedding": embedding, "metadata_": metadata | {"source": "mcp"}}
 
 
+async def _save_thought(content: str) -> tuple[Thought, str]:
+    """Embed and store a thought. Returns it, and the line that tells the caller what it held."""
+    settings = get_settings()
+    client = get_embeddings_client(settings)
+    if client is None:
+        raise RuntimeError("openrouter_api_key is required for the open brain")
+
+    embedding, metadata = await asyncio.gather(
+        client.embed(content),
+        _extract_metadata(content),
+    )
+    metadata["source"] = "mcp"
+
+    async with get_session_factory()() as session:
+        repo = ThoughtRepository(session)
+        # Sub-B: open thoughts are approved/informational observations; in-place
+        # approval/promotion is WS-6.2. No find_conflicts call — thoughts are
+        # excluded from conflict detection.
+        thought = await repo.create(
+            content=content,
+            embedding=embedding,
+            metadata=metadata,
+        )
+        await session.commit()
+
+    confirmation = f"Captured as {metadata.get('type', 'thought')}"
+    if topics := metadata.get("topics"):
+        confirmation += f" — {', '.join(topics)}"
+    if people := metadata.get("people"):
+        confirmation += f" | People: {', '.join(people)}"
+    if actions := metadata.get("action_items"):
+        confirmation += f" | Actions: {'; '.join(actions)}"
+    return thought, confirmation
+
+
+class NewThought(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(pattern=r"\S")
+
+
+async def add_thought(fields: dict) -> dict:
+    """``capture_thought``, and also the id, which its own response leaves out."""
+    content = NewThought.model_validate(fields).content
+    thought, confirmation = await _save_thought(content)
+    return {"created": True, "id": str(thought.id), "message": confirmation}
+
+
 def register_thought_tools(mcp: FastMCP) -> None:
 
     @mcp.tool()
     async def capture_thought(content: str) -> dict:
         """Save a new thought to the Open Brain. Generates an embedding and extracts metadata automatically. Use this when the user wants to save something to their brain directly from any AI client — notes, insights, decisions, or migrated content from other systems."""
-        settings = get_settings()
-        client = get_embeddings_client(settings)
-        if client is None:
-            raise RuntimeError("openrouter_api_key is required for the open brain")
-
-        embedding, metadata = await asyncio.gather(
-            client.embed(content),
-            _extract_metadata(content),
-        )
-        metadata["source"] = "mcp"
-
-        async with get_session_factory()() as session:
-            repo = ThoughtRepository(session)
-            # Sub-B: open thoughts are approved/informational observations; in-place
-            # approval/promotion is WS-6.2. No find_conflicts call — thoughts are
-            # excluded from conflict detection.
-            await repo.create(
-                content=content,
-                embedding=embedding,
-                metadata=metadata,
-            )
-            await session.commit()
-
-        confirmation = f"Captured as {metadata.get('type', 'thought')}"
-        if topics := metadata.get("topics"):
-            confirmation += f" — {', '.join(topics)}"
-        if people := metadata.get("people"):
-            confirmation += f" | People: {', '.join(people)}"
-        if actions := metadata.get("action_items"):
-            confirmation += f" | Actions: {'; '.join(actions)}"
+        _, confirmation = await _save_thought(content)
         return {"message": confirmation}
 
     @mcp.tool()

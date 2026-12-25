@@ -15,12 +15,14 @@ from fastapi import FastAPI, Request
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
+from src.core.changes import CHANGE, CHANGE_TYPE, PendingChange
 from src.core.config import get_settings
 from src.core.db import get_session_factory
 from src.core.governance import STATUS_PROPOSED, approver_ok
 from src.core.records import RecordType, governed_models
 
 SUMMARY_MAX = 500
+CUT_NOTE = "This summary is cut short. Review the change on the admin screen."
 
 # (model class, row -> the record's fields other than record_type)
 ProposedSource = tuple[type, Callable[[Any], dict]]
@@ -46,7 +48,15 @@ def proposed_sources(records: dict[str, RecordType]) -> dict[str, ProposedSource
             row, record.title(row), record.summary(row)
         )
 
-    return {name: source(records[name]) for name in governed_models(records)}
+    governed = {name: source(records[name]) for name in governed_models(records)}
+    return governed | {CHANGE_TYPE: (PendingChange, _change_fields)}
+
+
+def _change_fields(change: PendingChange) -> dict:
+    summary = CHANGE.summary(change) or ""
+    if len(summary) > SUMMARY_MAX:
+        summary = f"{CUT_NOTE}\n\n{summary}"
+    return proposed_fields(change, CHANGE.title(change), summary)
 
 
 def register_proposed_route(app: FastAPI, sources: dict[str, ProposedSource]) -> None:
