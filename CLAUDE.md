@@ -44,6 +44,9 @@ Host moves: follow `docs/operations/host-move.md` (registry, workspace CLAUDE.md
 
 Admin screen: `src/core/admin`, port 8001, tailnet only. See `docs/operations/admin-screen.md`.
 
+Record tools (`find`, `add`, `update`, `delete`, `history`, `restore`), history, and adding a record
+type: see `docs/operations/record-tools.md`.
+
 ## Known non-obvious invariants
 
 - The admin app has no key check, so none of its routes may be mounted on the public app. Only
@@ -52,3 +55,11 @@ Admin screen: `src/core/admin`, port 8001, tailnet only. See `docs/operations/ad
   `ToolTarget`, or the admin log can't name its record type; a tool that takes a record out of use
   needs `removes=True`, or it runs with no confirm step.
 - Open Brain's reads ignore `status`, so deprecating a thought doesn't hide it.
+- Every record table needs the `keep_version` trigger, added with `track()` in its migration. Without it,
+  an update or a delete there can't be undone.
+- `RecordService` doesn't check who is calling. A new caller has to check `require_approver()` first, as
+  `src/core/record_tools.py` does.
+- Migrations that have run call the functions in `src/core/history_ddl.py`. Add a function there instead
+  of changing what one creates.
+- Agents and apps outside this repo call the brains, so `tests/core/public_contract.json` pins every tool
+  input and route. Change it only for an intended break, and name the break in the pull request.

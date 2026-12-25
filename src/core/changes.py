@@ -27,7 +27,7 @@ from src.core.governance import (
     require_approver,
 )
 from src.core.history import caller
-from src.core.record_service import RecordId, RecordService, edit_model, enrich, reported
+from src.core.record_service import RecordId, RecordService, edit_model, enrich, plain_id, reported
 from src.core.records import RecordError, RecordType
 
 CHANGE_TYPE = "change"
@@ -102,17 +102,18 @@ class Changes:
         if edit.hits.any_retired:
             change.conflict_kind = CONFLICT_RETIRED_ADDRESS
             change.conflict_note = retired_note(edit.hits)
-        return await self._save(change)
+        return await self._save(change, edit.id)
 
     @reported
     async def propose_delete(self, record_type: str, id: RecordId) -> dict:
         record = self._service.record_type(record_type)
         async with get_session_factory()() as session:
             row = await self._service.resolve(session, record_type, id)
+            row_id = plain_id(row.id)
             change = PendingChange(
                 action="delete",
                 record_type=record_type,
-                record_id=str(row.id),
+                record_id=str(row_id),
                 record_title=record.title(row),
                 fields={},
                 before={k: store.plain(getattr(row, k)) for k in record.editable},
@@ -123,9 +124,9 @@ class Changes:
             await session.rollback()
         for name, count in tried.get("also_deleted", {}).items():
             change.record_title += f", with {count} {name}"
-        return await self._save(change)
+        return await self._save(change, row_id)
 
-    async def _save(self, change: PendingChange) -> dict:
+    async def _save(self, change: PendingChange, id: RecordId) -> dict:
         change.proposed_by = caller.get()
         async with get_session_factory()() as session:
             session.add(change)
@@ -134,7 +135,7 @@ class Changes:
                 "pending": True,
                 "change_id": change.id,
                 "record_type": change.record_type,
-                "id": change.record_id,
+                "id": id,
                 "hint": "the record stays as it is until a reviewer approves this change",
             }
 

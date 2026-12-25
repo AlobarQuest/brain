@@ -42,7 +42,7 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: start; vertical-align: top; padding: .5rem;
   border-bottom: 1px solid var(--line); }
 .compare td { width: 45%; }
-td { overflow-wrap: break-word; }
+td { overflow-wrap: break-word; } td .actions { margin-top: 0; }
 label { display: block; font-weight: 600; }
 .field { margin: 1rem 0; }
 input, select, textarea, button { font: inherit; padding: .4rem .6rem; }
@@ -172,7 +172,7 @@ def _change(change: PendingChange) -> Markup:
     if change.action == "delete":
         return _definition({k: v for k, v in change.before.items() if v not in (None, "", [], {})})
     return _comparison(
-        ("Now", "Proposed"),
+        ("Before", "Proposed"),
         [(k, change.before.get(k), v) for k, v in change.fields.items()],
     )
 

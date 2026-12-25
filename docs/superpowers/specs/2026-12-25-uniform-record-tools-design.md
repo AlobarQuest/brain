@@ -148,7 +148,7 @@ acknowledge it. The estate dashboard can't: it offers that checkbox only for `du
 
 `/api/proposed` cuts a summary at 500 characters. A longer change starts its summary with a note to review
 it on the admin screen, which shows the full text.
- Open Brain gains `approve`, `reject`, and
+Open Brain gains `approve`, `reject`, and
 `/api/proposed` for these changes; `capture_thought` still saves at once.
 
 ## History
