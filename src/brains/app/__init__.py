@@ -1,10 +1,15 @@
 from src.brains.app.browse import BROWSE_PATHS, register_browse_routes
 from src.brains.app.models import App, AppKnowledge, Repository
-from src.brains.app.tools.apps import register_app_tools
-from src.brains.app.tools.knowledge import register_knowledge_tools
-from src.core.governance import register_governance_tools
+from src.brains.app.repositories.apps import canonical_repo_slug
+from src.brains.app.tools.apps import prepare_app, prepare_repository, register_app_tools
+from src.brains.app.tools.knowledge import (
+    enrich_knowledge,
+    prepare_knowledge,
+    register_knowledge_tools,
+)
 from src.core.proposed import proposed_sources, register_proposed_route
-from src.core.records import RecordType, ToolTarget, governed_models
+from src.core.record_tools import register_record_tools
+from src.core.records import Add, RecordType, ToolTarget
 from src.core.registry import Capabilities
 
 READ_PATHS = ("/api/apps/resolve", "/api/apps/default-branch-landing")
@@ -21,7 +26,7 @@ capabilities = Capabilities(
 def register(mcp) -> None:
     register_app_tools(mcp)
     register_knowledge_tools(mcp)
-    register_governance_tools(mcp, governed_models(records))
+    register_record_tools(mcp, records)
 
 
 def knowledge_title(row) -> str:
@@ -34,11 +39,52 @@ def knowledge_title(row) -> str:
 
 records = {
     "app_knowledge": RecordType(
-        AppKnowledge, knowledge_title, lambda r: r.content, delete="deprecate"
+        AppKnowledge,
+        knowledge_title,
+        lambda r: r.content,
+        add=Add("capture_knowledge", hidden=("supersedes_id",)),
+        editable=("knowledge_type", "content"),
+        derived=("content_hash", "embedding", "metadata_"),
+        enrich=enrich_knowledge,
+        prepare=prepare_knowledge,
     ),
-    "app": RecordType(App, lambda r: r.name, lambda r: r.description),
+    "app": RecordType(
+        App,
+        lambda r: r.name,
+        lambda r: r.description,
+        key="slug",
+        add=Add("onboard_app", hidden=("replace_existing",)),
+        editable=(
+            "slug",
+            "name",
+            "description",
+            "tech_stack",
+            "repo_path",
+            "deployment_url",
+            "github_repo",
+            "environments",
+            "status",
+            "tags",
+        ),
+        prepare=prepare_app,
+    ),
     "repository": RecordType(
-        Repository, lambda r: r.github_repo, lambda r: r.default_branch_landing
+        Repository,
+        lambda r: r.github_repo,
+        lambda r: r.default_branch_landing,
+        key="canonical_slug",
+        key_form=canonical_repo_slug,
+        add=Add(
+            "record_default_branch_landing",
+            key="github_repo",
+            names={
+                "default_branch_landing": "landing",
+                "default_branch_landing_evidence": "evidence",
+            },
+        ),
+        editable=("default_branch_landing", "default_branch_landing_evidence"),
+        derived=("default_branch_landing_determined_at",),
+        prepare=prepare_repository,
     ),
 }
 tool_targets = {

@@ -1,14 +1,16 @@
 from datetime import UTC, datetime
 
 from fastmcp import FastMCP
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.brains.app.models import LANDING_UNKNOWN, LANDING_VALUES
+from src.brains.app.models import LANDING_UNKNOWN, LANDING_VALUES, App, Repository
 from src.brains.app.repositories.apps import AppRepository, canonical_repo_slug
 from src.brains.app.repositories.knowledge import KnowledgeRepository
 from src.brains.app.services.classifier import KNOWLEDGE_TYPES
 from src.core.address_guard import fetch_address_book, hint_only, refusal, scan
 from src.core.db import get_session_factory
 from src.core.governance import require_approver
+from src.core.records import RecordError
 
 APP_STATUSES = ["active", "archived", "in-progress", "paused"]
 
@@ -60,6 +62,51 @@ def _invalid_environments(environments: list | None) -> str | None:
         if not isinstance(env.get("url"), str | None):
             return f"invalid_params: environments[{index}].url must be a string or null"
     return None
+
+
+def invalid_app_fields(fields: dict) -> str | None:
+    """The first `invalid_params` error in the fields an update would set, or None."""
+    if "status" in fields and fields["status"] not in APP_STATUSES:
+        return f"invalid_params: status must be one of {', '.join(APP_STATUSES)}"
+    # Refuse a shape the landing fold cannot match. An app stored as
+    # "https://github.com/O/r" is invisible to a query for "O/r", and an
+    # invisible app cannot make the answer 'unknown' — it silently is not
+    # counted, turning a repository that redeploys into one reading 'inert'.
+    github_repo = fields.get("github_repo")
+    if github_repo is not None and canonical_repo_slug(github_repo) is None:
+        return "invalid_params: github_repo must be 'owner/repo'"
+    return _invalid_environments(fields.get("environments"))
+
+
+async def prepare_app(session: AsyncSession, row: App, changed: dict) -> dict:
+    if (bad := invalid_app_fields(changed)) is not None:
+        raise RecordError(bad)
+    if "slug" in changed:
+        chunks = await KnowledgeRepository(session).count_all(row.slug)
+        if chunks:
+            raise RecordError("in_use", fields=["slug"], hint=f"{chunks} knowledge chunks use it")
+    if changed.get("github_repo"):
+        await AppRepository(session).ensure_repository(changed["github_repo"])
+    return {}
+
+
+async def prepare_repository(_session: AsyncSession, row: Repository, changed: dict) -> dict:
+    """The value, its evidence, and its date are one claim, stamped here (see
+    ``record_default_branch_landing``). ``unknown`` or an empty value withdraws it."""
+    landing = changed.get("default_branch_landing", row.default_branch_landing)
+    if landing in (None, LANDING_UNKNOWN):
+        return {
+            "default_branch_landing": None,
+            "default_branch_landing_evidence": None,
+            "default_branch_landing_determined_at": None,
+        }
+    if landing not in LANDING_VALUES:
+        allowed = [*LANDING_VALUES, LANDING_UNKNOWN]
+        raise RecordError("invalid_value", fields=["default_branch_landing"], allowed=allowed)
+    evidence = changed.get("default_branch_landing_evidence", row.default_branch_landing_evidence)
+    if not evidence or not evidence.strip():
+        raise RecordError("invalid_value", fields=["default_branch_landing_evidence"])
+    return {"default_branch_landing_determined_at": datetime.now(UTC)}
 
 
 def register_app_tools(mcp: FastMCP) -> None:
@@ -137,16 +184,7 @@ def register_app_tools(mcp: FastMCP) -> None:
         fields = {k: v for k, v in all_fields.items() if v is not None}
         if not fields:
             return {"error": "invalid_params: no updatable fields provided"}
-        if "status" in fields and fields["status"] not in APP_STATUSES:
-            return {"error": f"invalid_params: status must be one of {', '.join(APP_STATUSES)}"}
-        if "github_repo" in fields:
-            # Refuse a shape the landing fold cannot match. An app stored as
-            # "https://github.com/O/r" is invisible to a query for "O/r", and an
-            # invisible app cannot make the answer 'unknown' — it silently is not
-            # counted, turning a repository that redeploys into one reading 'inert'.
-            if canonical_repo_slug(fields["github_repo"]) is None:
-                return {"error": "invalid_params: github_repo must be 'owner/repo'"}
-        if (bad := _invalid_environments(environments)) is not None:
+        if (bad := invalid_app_fields(fields)) is not None:
             return {"error": bad}
 
         # Fetched before the session opens so the HTTP call is not held inside a transaction.

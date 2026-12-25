@@ -1,0 +1,24 @@
+path = "tests/core/test_admin.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "4 test(s) removed: test_public_tools_exclude_the_admin_only_delete, test_every_brain_can_delete_something_and_forms_render, test_permanent_delete_confirms_first_and_keeps_a_copy, test_permanent_delete_refuses_a_governed_type"
+evidence = [
+    "test_public_tools_exclude_the_admin_only_delete\nasync def (brain_type):\nfrom fastmcp import FastMCP\nmcp = FastMCP(\"t\")\nimportlib.import_module(f\"src.brains.{brain_type}\").register(mcp)\nassert DELETE_T…",
+    "test_every_brain_can_delete_something_and_forms_render\nasync def (brain_type):\nrunner = ToolRunner(importlib.import_module(f\"src.brains.{brain_type}\"))\nnames = {t.name for t in await runner.tools()}\nd…",
+    "test_permanent_delete_confirms_first_and_keeps_a_copy\nasync def (client):\nawait _seed(_Note(id=1, body=\"precious\"))\nform = {\"record_type\": \"note\", \"id\": \"1\"}\npage = await client.post(f\"/tools/{DELETE_…",
+    "test_permanent_delete_refuses_a_governed_type\nasync def (client):\nawait _seed(_Lesson(id=1, title=\"t\", content=\"c\", status=\"approved\"))\nform = {\"record_type\": \"lesson\", \"id\": \"1\", \"_confirm\": \"yes\"}\na…",
+]
+covers = [
+    "1c28dd66c220d0ef",
+    "6ffc815bcbf58b29",
+    "7c8df4b5199a5c6a",
+    "e113a865d9b09002",
+]
+reason = "The approved design removes the delete_permanently tool and RecordType.delete. Replacements: test_public_tools_exclude_the_admin_only_erase; test_every_form_renders; tests/pg/test_record_tools.py::test_round_trip_over_http, which deletes a record of every type in every brain; and tests/pg/test_admin_records.py::test_delete_confirms_then_restores, which posts the hidden fields that the confirm page itself holds, checks that nothing runs before that, and checks the copy in the log entry's before. test_erase_confirms_and_leaves_an_empty_log_entry covers the permanent erase. The refusal for governed types is gone on purpose: every type can be deleted and restored."
+recorded = "2026-12-25T18:13:53+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "At 2cb3ebd test_delete_confirms_then_restores posts the confirm page's own hidden fields and checks the delete log entry's before. In scratch copies it failed both when delete logged before=None and when pages.confirm dropped its hidden fields. The other old assertions were traced in the first review; the governed-type refusal is obsolete because erase is meant for any record."
+recorded = "2026-12-25T18:16:55+00:00"

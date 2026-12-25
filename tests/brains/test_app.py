@@ -59,6 +59,13 @@ EXPECTED_TOOLS = {
     "approve",
     "reject",
     "deprecate",
+    # the same in every brain
+    "find",
+    "add",
+    "update",
+    "delete",
+    "history",
+    "restore",
 }
 
 

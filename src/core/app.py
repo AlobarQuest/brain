@@ -10,6 +10,7 @@ Key differences vs. infra-brain:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
@@ -22,8 +23,9 @@ from starlette.responses import JSONResponse
 from src.core.access_log import install_query_string_filter
 from src.core.auth import SECOND_KEY_PATH, make_auth_middleware
 from src.core.config import get_settings
-from src.core.db import make_engine
+from src.core.db import get_session_factory, make_engine
 from src.core.governance import approver_ok
+from src.core.history import purge_daily
 from src.core.mcp_alias import MCPPrefixAlias
 from src.core.registry import BrainModule, load_brain
 from src.core.second_key import SecondKeyUse
@@ -62,12 +64,19 @@ def create_app(brain: BrainModule | None = None) -> FastAPI:
     # Engine is disposed on shutdown alongside the MCP lifespan.
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        purging = (
+            asyncio.create_task(purge_daily(get_session_factory(), settings.history_days))
+            if engine.dialect.name == "postgresql"
+            else None
+        )
         try:
             async with mcp_app.router.lifespan_context(mcp_app):
                 if hasattr(brain, "startup"):
                     await brain.startup()
                 yield
         finally:
+            if purging is not None:
+                purging.cancel()
             await engine.dispose()
 
     app = FastAPI(title="brain", lifespan=lifespan)

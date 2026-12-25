@@ -69,6 +69,13 @@ EXPECTED_TOOLS = {
     "approve",
     "reject",
     "deprecate",
+    # the same in every brain
+    "find",
+    "add",
+    "update",
+    "delete",
+    "history",
+    "restore",
 }
 
 
@@ -814,97 +821,8 @@ async def test_update_rule_on_non_required_rule_succeeds_without_approver_key(
 # lessons WITHOUT governance fields would otherwise land at the server default
 # status='proposed', invisible to every read tool on a fresh DB. Seed data is
 # curated, so it must land approved/informational.
-#
-# Exercised by running the real seed() function against fake repos/session
-# that capture what was passed, rather than a live SQLite DB: Version and
-# Combo both carry a Postgres ARRAY(Text) column (confirmed_in) which has no
-# generic SQLite bind processor (see _seed_lesson/_seed_combo's docstrings in
-# the governance test block above for the same pre-existing limitation) — a
-# real data.json row with a populated confirmed_in list cannot be inserted
-# against SQLite via the ORM at all, independent of this fix. Capturing the
-# actual dicts seed() builds and passes to the repositories/session exercises
-# the exact code path under test without touching that unrelated limitation.
+# tests/pg/test_seeding.py runs the real seed.
 # ---------------------------------------------------------------------------
-
-
-class _FakeSeedSession:
-    def __init__(self):
-        self.added: list = []
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        return False
-
-    def add(self, obj):
-        self.added.append(obj)
-
-    async def commit(self):
-        pass
-
-
-async def test_seed_lands_rules_combos_lessons_as_approved(monkeypatch):
-    captured_rules: list[dict] = []
-    captured_lessons: list[dict] = []
-    fake_session = _FakeSeedSession()
-
-    class _FakeRuleRepo:
-        def __init__(self, session):
-            self.session = session
-
-        async def add_if_not_exists(self, data):
-            captured_rules.append(data)
-
-    class _FakeLessonRepo:
-        def __init__(self, session):
-            self.session = session
-
-        async def add_if_not_exists(self, data):
-            captured_lessons.append(data)
-
-    class _FakeComboRepo:
-        def __init__(self, session):
-            self.session = session
-
-        async def get_by_name(self, name):
-            return None  # every combo is "new" -> exercises the insert branch
-
-    class _FakeVersionRepo:
-        def __init__(self, session):
-            self.session = session
-
-        async def get_by_package(self, package):
-            return None
-
-        async def upsert(self, data):
-            pass  # versions are ungoverned; untouched by this fix
-
-    monkeypatch.setattr(infra_seed_module, "get_session_factory", lambda: lambda: fake_session)
-    monkeypatch.setattr(infra_seed_module, "RuleRepository", _FakeRuleRepo)
-    monkeypatch.setattr(infra_seed_module, "LessonRepository", _FakeLessonRepo)
-    monkeypatch.setattr(infra_seed_module, "ComboRepository", _FakeComboRepo)
-    monkeypatch.setattr(infra_seed_module, "VersionRepository", _FakeVersionRepo)
-
-    await infra_seed_module.seed(skip_existing=True)
-
-    assert captured_rules, "seed must insert at least one rule"
-    assert captured_lessons, "seed must insert at least one lesson"
-    combos_added = [obj for obj in fake_session.added if isinstance(obj, Combo)]
-    assert combos_added, "seed must insert at least one combo"
-
-    for d in captured_rules:
-        assert d["status"] == "approved" and d["authority"] == "informational"
-        assert d["proposed_by"] == "seed" and d["reviewed_by"] == "seed"
-        assert d["reviewed_at"] is not None
-    for d in captured_lessons:
-        assert d["status"] == "approved" and d["authority"] == "informational"
-        assert d["proposed_by"] == "seed" and d["reviewed_by"] == "seed"
-        assert d["reviewed_at"] is not None
-    for c in combos_added:
-        assert c.status == "approved" and c.authority == "informational"
-        assert c.proposed_by == "seed" and c.reviewed_by == "seed"
-        assert c.reviewed_at is not None
 
 
 async def test_seed_governance_dicts_include_governance_keys():

@@ -19,6 +19,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from src.core.history import ACTOR_APPROVER, ACTOR_CONTRIBUTOR, acting_as
 from src.core.second_key import SecondKeyUse
 
 SECOND_KEY_PATH = "/api/second-key"
@@ -114,6 +115,7 @@ def make_auth_middleware(
             provided = header or request.query_params.get("key")
             if provided:
                 if any(_matches(provided, k) for k in valid_keys):
+                    contributor = contributor_key and _matches(provided, contributor_key)
                     if (
                         second_key_use is not None
                         and second_key
@@ -121,7 +123,8 @@ def make_auth_middleware(
                         and _matches(provided, second_key)
                     ):
                         second_key_use.note(path, request.headers.get("user-agent", ""))
-                    return await call_next(request)
+                    with acting_as(ACTOR_CONTRIBUTOR if contributor else ACTOR_APPROVER):
+                        return await call_next(request)
                 if (
                     read_key
                     and request.method == "GET"

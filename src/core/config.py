@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = None
     database_url: str | None = None
     onboard_concurrency: int = 6
+    history_days: int = 90  # how long an old version or a deleted record can be restored
     infra_brain_url: str = "https://infra-brain.devonwatkins.com"
 
     @field_validator("mcp_access_key_second", mode="before")

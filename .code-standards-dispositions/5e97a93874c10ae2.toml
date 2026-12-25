@@ -1,0 +1,20 @@
+path = "tests/core/test_proposed_endpoint.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "2 test(s) removed: test_open_brain_has_no_route, test_proposed_sources_match_governed_records"
+evidence = [
+    "test_open_brain_has_no_route\ndef ():\nfrom fastapi import FastAPI\nbrain = importlib.import_module(\"src.brains.open\")\napp = FastAPI()\nif hasattr(brain, \"register_routes\"):\nbrain.register_routes(app)\nass…",
+    "test_proposed_sources_match_governed_records\ndef (monkeypatch, brain_type):\nassert set(_capture_sources(brain_type, monkeypatch)) == set(\n_capture_governed(brain_type, monkeypatch)\n)",
+]
+covers = [
+    "602d6037905a89b2",
+    "8ae72a365dfcb3cd",
+]
+reason = "Open Brain now serves /api/proposed for proposed changes (approved design), so test_open_brain_has_no_route is no longer true, and test_each_brain_registers_route covers open. test_every_proposed_source_can_be_decided replaces the other test: it compares the listed types with the types that the brain registers for approve and reject, for all four brains. It failed for open until this branch stopped listing thoughts there (RecordType.reviewed)."
+recorded = "2026-12-25T18:13:54+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "At 2cb3ebd test_every_proposed_source_can_be_decided compares the listed types with those captured from the brain's actual approve/reject registration, for all four brains. It failed for open against the 25befc1 source, and failed when thoughts were listed or nothing was registered. The no-route test is obsolete under the design; test_each_brain_registers_route covers open."
+recorded = "2026-12-25T18:16:56+00:00"

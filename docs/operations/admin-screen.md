@@ -1,8 +1,8 @@
 # Admin screen
 
-Each brain serves a screen for reading live data, approving or rejecting proposed records, and
-running any of the brain's tools. It runs in the brain's own container on port 8001 (`ADMIN_PORT`),
-beside the public app on port 8000.
+Each brain serves a screen for reading live data, approving or rejecting proposed records, editing and
+deleting records, and running any of the brain's tools. It runs in the brain's own container on port
+8001 (`ADMIN_PORT`), beside the public app on port 8000.
 
 ## Who can reach it
 
@@ -48,18 +48,20 @@ A host port mapping turns off Coolify's rolling deploys, because two containers 
 host port. Each deploy stops the old container before the new one starts, so the brain's public
 address is down in between. CI's revision check waits up to 600 seconds, so it tolerates the gap.
 
-## Deletes
+## Edit, delete, and restore
 
-- A governed record is deprecated: the row stays, and agents stop getting it.
-- A thought in Open Brain is removed for good, because that brain's reads ignore `status`.
-- Apps, repositories, roads, versions, and environments have no delete.
+Each record page has **Edit**, **History**, **Delete**, and **Erase for good**. A deleted record stays
+on its type's **Deleted records** page for 90 days, with a button that restores it. Erasing has no undo.
+For what each one keeps, see [Record tools](record-tools.md).
+
+If a record changes while its edit form is open, saving stops and lists the fields that differ.
 
 ## The trail of writes
 
 Every write adds a row to the brain's `admin_log` table, shown on the screen as `admin_log`. A row
 holds the tool, the record type and ID, the time, the arguments, the result, and a copy of the
 existing record from before the write. A row with no outcome is a write that never finished.
-Embeddings aren't copied. To rebuild a deleted thought, run `capture_thought` with its content.
+Embeddings aren't copied. Erasing a record empties its rows but keeps the tool, the ID, and the time.
 
 ## If the screen is down
 
@@ -71,10 +73,10 @@ inside the container.
 
 ## Go back a version
 
-Fix forward instead of reverting. An image from before the `admin_log` migration can't start against
-a database that has it, because Alembic doesn't find the revision.
+Fix forward instead of reverting. An older image can't start against a database that a newer one has
+migrated, because Alembic doesn't find the revision.
 
 ## Add a record type
 
-Add it to `records` in the brain's `__init__.py`, and give each tool that writes it a `ToolTarget`
-in `tool_targets`. The lists, forms, and confirm step need no further code.
+Follow [Add a record type](record-tools.md#add-a-record-type). The lists, forms, and confirm step need no
+further code.

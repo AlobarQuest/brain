@@ -24,18 +24,65 @@ from src.brains.code.tools.search import register_search_tools
 from src.brains.code.tools.serialize import exemplar_dict, lesson_dict, road_dict, rule_dict
 from src.core.address_guard import fetch_address_book
 from src.core.db import get_session_factory
-from src.core.governance import register_governance_tools
 from src.core.proposed import proposed_sources, register_proposed_route
-from src.core.records import RecordType, ToolTarget, governed_models
+from src.core.record_tools import register_record_tools
+from src.core.records import Add, RecordType, ToolTarget
 from src.core.registry import Capabilities
 
 capabilities = Capabilities(embeddings=False, auth_exact=("/api/health",), auth_prefixes=())
 
 records = {
-    "rule": RecordType(Rule, lambda r: r.rule, lambda r: r.reason, delete="deprecate"),
-    "lesson": RecordType(Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
-    "exemplar": RecordType(Exemplar, lambda r: r.label, lambda r: r.note, delete="deprecate"),
-    "road": RecordType(Road, lambda r: r.name, lambda r: r.summary),
+    "rule": RecordType(
+        Rule,
+        lambda r: r.rule,
+        lambda r: r.reason,
+        add=Add("add_rule"),
+        editable=(
+            "road_slug",
+            "category",
+            "severity",
+            "rule",
+            "reason",
+            "source",
+            "check",
+            "good_example",
+            "bad_example",
+        ),
+    ),
+    "lesson": RecordType(
+        Lesson,
+        lambda r: r.title,
+        lambda r: r.content,
+        add=Add("add_lesson"),
+        editable=("road_slug", "title", "content", "tags", "source_app"),
+    ),
+    "exemplar": RecordType(
+        Exemplar,
+        lambda r: r.label,
+        lambda r: r.note,
+        add=Add("add_exemplar"),
+        editable=("road_slug", "label", "location", "note"),
+    ),
+    "road": RecordType(
+        Road,
+        lambda r: r.name,
+        lambda r: r.summary,
+        key="slug",
+        add=Add("add_road"),
+        editable=(
+            "slug",
+            "name",
+            "category",
+            "status",
+            "summary",
+            "decided_approach",
+            "home",
+            "owner_standard",
+            "adr_ref",
+            "last_validated_at",
+            "validation_note",
+        ),
+    ),
 }
 tool_targets = {
     "add_road": ToolTarget("road", arg="slug", key="slug"),
@@ -53,7 +100,7 @@ def register(mcp) -> None:
     register_lesson_tools(mcp)
     register_exemplar_tools(mcp)
     register_search_tools(mcp)
-    register_governance_tools(mcp, governed_models(records))
+    register_record_tools(mcp, records)
 
 
 def _road_rest(r) -> dict:

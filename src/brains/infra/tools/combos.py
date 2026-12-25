@@ -1,8 +1,55 @@
-from fastmcp import FastMCP
+import json
+from typing import Any
 
+from fastmcp import FastMCP
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.brains.infra.models import Combo
 from src.brains.infra.repositories.combos import ComboRepository
+from src.brains.infra.repositories.environments import EnvironmentRepository
+from src.core.address_guard import guard_fields, hold_for_retired, scan
 from src.core.db import get_session_factory
-from src.core.governance import STATUS_APPROVED
+from src.core.governance import STATUS_APPROVED, proposed_defaults
+
+
+class NewCombo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    packages: dict[str, Any]
+    ecosystem: str = Field(min_length=1)
+    flavor: str | None = None
+    confirmed_in: list[str] = []
+    proposed_by: str | None = None
+    auto_approve: bool | None = None
+
+
+async def add_combo(fields: dict) -> dict:
+    """Insert a combo, approved or proposed by the same rules as a lesson."""
+    new = NewCombo.model_validate(fields)
+    data = new.model_dump(exclude={"proposed_by", "auto_approve"})
+    data |= proposed_defaults(
+        proposed_by=new.proposed_by,
+        applicability={"name": new.name, "ecosystem": new.ecosystem},
+        auto_approve=new.auto_approve,
+    )
+    async with get_session_factory()() as session:
+        hits = scan(
+            [new.name, new.description, json.dumps(new.packages)],
+            await EnvironmentRepository(session).address_book(),
+        )
+        hold_for_retired(data, hits)
+        combo = Combo(**data)
+        session.add(combo)
+        await session.commit()
+        return {
+            "created": True,
+            "id": combo.id,
+            "name": combo.name,
+            "status": combo.status,
+            **guard_fields(hits, held=True),
+        }
 
 
 def register_combo_tools(mcp: FastMCP) -> None:

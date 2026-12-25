@@ -39,6 +39,7 @@ _cache: tuple[float, AddressBook | None] | None = None  # (expires_at, book)
 _CURRENT_KEYS = ("ipv4", "ipv6", "tailnet_ip")
 _RETIRED_KEYS = (*_CURRENT_KEYS, "tailnet_node")
 _NOTE_SEPARATOR = " | "
+RETIRED_ADDRESS = "retired_address"  # the error of a refused write
 
 
 @dataclass(frozen=True)
@@ -187,7 +188,7 @@ def hint_only(hits: AddressHits) -> dict:
 
 def refusal(hits: AddressHits) -> dict:
     return {
-        "error": "retired_address",
+        "error": RETIRED_ADDRESS,
         "matches": _matches(hits.retired),
         "hint": "pass allow_retired=True for dated history",
     }

@@ -7,16 +7,19 @@ from src.brains.infra.models import Combo, Environment, Lesson, Rule, Version
 from src.brains.infra.repositories.environments import EnvironmentRepository
 from src.brains.infra.repositories.rules import RuleRepository
 from src.brains.infra.services.proposals import propose_lesson, propose_rule
-from src.brains.infra.tools.combos import register_combo_tools
-from src.brains.infra.tools.environments import register_environment_tools
+from src.brains.infra.tools.combos import add_combo, register_combo_tools
+from src.brains.infra.tools.environments import (
+    prepare_environment,
+    register_environment_tools,
+)
 from src.brains.infra.tools.lessons import register_lesson_tools
 from src.brains.infra.tools.rules import register_rule_tools
 from src.brains.infra.tools.versions import register_version_tools
-from src.core.address_guard import payload_from_environments
+from src.core.address_guard import AddressBook, payload_from_environments
 from src.core.db import get_session_factory
-from src.core.governance import register_governance_tools
 from src.core.proposed import proposed_sources, register_proposed_route
-from src.core.records import RecordType, ToolTarget, governed_models
+from src.core.record_tools import register_record_tools
+from src.core.records import Add, RecordType, ToolTarget
 from src.core.registry import Capabilities
 
 capabilities = Capabilities(
@@ -24,11 +27,54 @@ capabilities = Capabilities(
 )
 
 records = {
-    "rule": RecordType(Rule, lambda r: r.rule, lambda r: r.reason, delete="deprecate"),
-    "lesson": RecordType(Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
-    "combo": RecordType(Combo, lambda r: r.name, lambda r: r.description, delete="deprecate"),
-    "version": RecordType(Version, lambda r: f"{r.package} {r.canonical}", lambda r: r.reason),
-    "environment": RecordType(Environment, lambda r: r.role, lambda r: r.description),
+    "rule": RecordType(
+        Rule,
+        lambda r: r.rule,
+        lambda r: r.reason,
+        add=Add("add_rule"),
+        editable=("severity", "category", "rule", "reason", "source_app", "check"),
+    ),
+    "lesson": RecordType(
+        Lesson,
+        lambda r: r.title,
+        lambda r: r.content,
+        add=Add("add_lesson"),
+        editable=("title", "content", "app", "tags", "severity"),
+    ),
+    "combo": RecordType(
+        Combo,
+        lambda r: r.name,
+        lambda r: r.description,
+        key="name",
+        add=Add(run=add_combo),
+        editable=("name", "description", "packages", "ecosystem", "flavor", "confirmed_in"),
+    ),
+    "version": RecordType(
+        Version,
+        lambda r: f"{r.package} {r.canonical}",
+        lambda r: r.reason,
+        key="package",
+        add=Add("add_version"),
+        editable=(
+            "package",
+            "canonical",
+            "min_allowed",
+            "blocked_above",
+            "reason",
+            "confirmed_in",
+            "ecosystem",
+        ),
+    ),
+    "environment": RecordType(
+        Environment,
+        lambda r: r.role,
+        lambda r: r.description,
+        key="role",
+        add=Add("set_environment"),
+        editable=("description", "provider", "location", "addresses", "current_since", "previous"),
+        prepare=prepare_environment,
+        guard_addresses=False,
+    ),
 }
 tool_targets = {
     "add_rule": ToolTarget("rule"),
@@ -42,13 +88,19 @@ tool_targets = {
 }
 
 
+async def _address_book() -> AddressBook:
+    """This brain holds the environments, so it reads its own instead of asking over HTTP."""
+    async with get_session_factory()() as session:
+        return await EnvironmentRepository(session).address_book()
+
+
 def register(mcp) -> None:
     register_version_tools(mcp)
     register_rule_tools(mcp)
     register_combo_tools(mcp)
     register_lesson_tools(mcp)
     register_environment_tools(mcp)
-    register_governance_tools(mcp, governed_models(records))
+    register_record_tools(mcp, records, address_book=_address_book)
 
 
 class InfraLessonProposal(BaseModel):

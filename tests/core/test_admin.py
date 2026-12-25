@@ -2,7 +2,6 @@
 
 import importlib
 import json
-import re
 
 import httpx
 import pytest
@@ -10,10 +9,12 @@ import sqlalchemy as sa
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 import src.core.governance as governance
-from src.core.admin import audit, forms, store
+from src.core import changes
+from src.core import record_store as store
+from src.core.admin import audit, forms
 from src.core.admin.app import create_admin_app, router
 from src.core.admin.markup import Markup, html
-from src.core.admin.tools import DELETE_TOOL, ToolRunner, is_write
+from src.core.admin.tools import ERASE_TOOL, ToolRunner, is_write
 from src.core.governance import (
     GovernanceMixin,
     acting_as_approver,
@@ -50,8 +51,8 @@ class _Note(_Base):
 class _StubBrain:
     capabilities = Capabilities()
     records = {
-        "lesson": RecordType(_Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
-        "note": RecordType(_Note, lambda r: r.body, lambda r: None, delete="permanent"),
+        "lesson": RecordType(_Lesson, lambda r: r.title, lambda r: r.content),
+        "note": RecordType(_Note, lambda r: r.body, lambda r: None),
     }
     tool_targets = {"add_note": ToolTarget("note")}
 
@@ -96,6 +97,7 @@ async def client(settings):
     async with get_engine().begin() as conn:
         await conn.run_sync(_Base.metadata.create_all)
         await conn.run_sync(audit.Base.metadata.create_all)
+        await conn.run_sync(changes.Base.metadata.create_all)
     app = create_admin_app(_StubBrain())
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://admin:8101", headers=ORIGIN
@@ -166,12 +168,12 @@ async def test_public_app_serves_no_admin_route(settings, brain_type):
 
 
 @pytest.mark.parametrize("brain_type", BRAINS)
-async def test_public_tools_exclude_the_admin_only_delete(brain_type):
+async def test_public_tools_exclude_the_admin_only_erase(brain_type):
     from fastmcp import FastMCP
 
     mcp = FastMCP("t")
     importlib.import_module(f"src.brains.{brain_type}").register(mcp)
-    assert DELETE_TOOL not in {t.name for t in await mcp.list_tools()}
+    assert ERASE_TOOL not in {t.name for t in await mcp.list_tools()}
 
 
 # --- each real brain's registry -------------------------------------------
@@ -189,7 +191,7 @@ async def test_every_write_tool_declares_a_known_record_type(brain_type):
         if target.record_type is None:
             assert "record_type" in properties
         else:
-            assert target.key in store._columns(runner.records[target.record_type].model)
+            assert target.key in store.columns(runner.records[target.record_type].model)
         if target.only_if:
             assert target.only_if in properties
         # A mistyped arg would make a removal skip its confirm step.
@@ -197,14 +199,12 @@ async def test_every_write_tool_declares_a_known_record_type(brain_type):
 
 
 @pytest.mark.parametrize("brain_type", BRAINS)
-async def test_every_brain_can_delete_something_and_forms_render(brain_type):
+async def test_every_form_renders(brain_type):
     runner = ToolRunner(importlib.import_module(f"src.brains.{brain_type}"))
-    names = {t.name for t in await runner.tools()}
-    deletes = {r.delete for r in runner.records.values()} - {None}
-    assert deletes
-    assert {"deprecate": "deprecate", "permanent": DELETE_TOOL}[deletes.pop()] in names
     for tool in await runner.tools():
         assert len(forms.fields(tool.parameters)) == len(tool.parameters.get("properties", {}))
+    for record in runner.service.records.values():
+        assert [f.name for f in forms.edit_fields(record)] == list(record.editable)
 
 
 # --- pending --------------------------------------------------------------
@@ -324,28 +324,6 @@ async def test_add_runs_the_tool_as_approver_and_logs_the_new_id(client):
     assert found == 1
 
 
-async def test_permanent_delete_confirms_first_and_keeps_a_copy(client):
-    await _seed(_Note(id=1, body="precious"))
-    form = {"record_type": "note", "id": "1"}
-    page = await client.post(f"/tools/{DELETE_TOOL}", data=form)
-    assert "precious" in page.text and "Confirm" in page.text
-    note = _StubBrain.records["note"]
-    assert await store.find(note, 1) is not None and await _log() == []
-
-    hidden = dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', page.text))
-    await client.post(f"/tools/{DELETE_TOOL}", data=hidden)
-    assert await store.find(note, 1) is None
-    [entry] = await _log()
-    assert entry["before"] == {"id": 1, "body": "precious"}
-
-
-async def test_permanent_delete_refuses_a_governed_type(client):
-    await _seed(_Lesson(id=1, title="t", content="c", status="approved"))
-    form = {"record_type": "lesson", "id": "1", "_confirm": "yes"}
-    assert (await client.post(f"/tools/{DELETE_TOOL}", data=form)).status_code == 422
-    assert await _lesson(1) is not None
-
-
 async def test_confirm_for_a_missing_record_runs_nothing(client):
     r = await client.post("/tools/deprecate", data={"record_type": "lesson", "id": "7"})
     assert "There is no lesson 7" in r.text and "Confirm deprecate</button>" not in r.text
@@ -399,7 +377,7 @@ async def test_only_if_gates_the_removal(monkeypatch):
     class Stub(_StubBrain):
         tool_targets = {"add_note": ToolTarget("note", arg="body", removes=True, only_if="loud")}
 
-    found = object()
+    found = _Note(id=1, body="old")
 
     async def find(record, value, key):
         return found if value == "old" else None

@@ -193,23 +193,13 @@ def test_app_id_serialised_as_string():
     assert proposed_fields(row, "t", "s")["id"] == str(uid)
 
 
-@pytest.mark.parametrize("brain_type", ["app", "infra", "code"])
-def test_each_governed_brain_registers_route(brain_type):
+@pytest.mark.parametrize("brain_type", ["app", "infra", "code", "open"])
+def test_each_brain_registers_route(brain_type):
     from fastapi import FastAPI
 
     app = FastAPI()
     importlib.import_module(f"src.brains.{brain_type}").register_routes(app)
     assert "/api/proposed" in {getattr(r, "path", None) for r in app.routes}
-
-
-def test_open_brain_has_no_route():
-    from fastapi import FastAPI
-
-    brain = importlib.import_module("src.brains.open")
-    app = FastAPI()
-    if hasattr(brain, "register_routes"):
-        brain.register_routes(app)
-    assert "/api/proposed" not in {getattr(r, "path", None) for r in app.routes}
 
 
 def _capture_sources(brain_type, monkeypatch):
@@ -222,18 +212,6 @@ def _capture_sources(brain_type, monkeypatch):
         brain, "register_proposed_route", lambda app, sources: captured.update(sources)
     )
     brain.register_routes(FastAPI())
-    return captured
-
-
-def _capture_governed(brain_type, monkeypatch):
-    from fastmcp import FastMCP
-
-    brain = importlib.import_module(f"src.brains.{brain_type}")
-    captured: dict = {}
-    monkeypatch.setattr(
-        brain, "register_governance_tools", lambda mcp, records: captured.update(records)
-    )
-    brain.register(FastMCP("t"))
     return captured
 
 
@@ -274,8 +252,26 @@ def test_real_brain_serializers(monkeypatch, brain_type, record_type, row, title
     assert out["summary"] == summary
 
 
-@pytest.mark.parametrize("brain_type", ["app", "infra", "code"])
-def test_proposed_sources_match_governed_records(monkeypatch, brain_type):
-    assert set(_capture_sources(brain_type, monkeypatch)) == set(
-        _capture_governed(brain_type, monkeypatch)
+def _capture_decidable(brain_type, monkeypatch) -> set[str]:
+    """The record types that the brain's registered approve and reject tools accept."""
+    from fastmcp import FastMCP
+
+    from src.core import record_tools
+
+    captured: dict = {}
+
+    def register(_mcp, records, *, changes=None, **_options):
+        captured.update(records)
+        if changes is not None:
+            captured["change"] = None
+
+    monkeypatch.setattr(record_tools, "register_governance_tools", register)
+    importlib.import_module(f"src.brains.{brain_type}").register(FastMCP("t"))
+    return set(captured)
+
+
+@pytest.mark.parametrize("brain_type", ["app", "infra", "code", "open"])
+def test_every_proposed_source_can_be_decided(monkeypatch, brain_type):
+    assert set(_capture_sources(brain_type, monkeypatch)) == _capture_decidable(
+        brain_type, monkeypatch
     )

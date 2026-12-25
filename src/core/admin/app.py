@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from ipaddress import ip_address
@@ -12,11 +13,15 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastmcp.tools.base import Tool
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from src.core.admin import audit, forms, pages, store
+from src.core import record_store as store
+from src.core.address_guard import RETIRED_ADDRESS
+from src.core.admin import audit, forms, pages
 from src.core.admin.markup import Markup
-from src.core.admin.tools import ToolRunner
+from src.core.admin.tools import ERASE_TOOL, ToolRunner
+from src.core.changes import CHANGE_TYPE, Changes
 from src.core.config import get_settings
 from src.core.governance import STATUS_PROPOSED
+from src.core.record_service import MAX_FOUND
 from src.core.records import RecordType, governed_models
 from src.core.registry import load_brain
 
@@ -65,6 +70,17 @@ class Screen:
             raise HTTPException(404, f"This brain holds no {name} records")
         return self.records[name]
 
+    async def row(
+        self, name: str, record_id: str, *, editable: bool = False
+    ) -> tuple[RecordType, Any]:
+        record = self.record_type(name)
+        row = await store.find(record, record_id)
+        if row is None:
+            raise HTTPException(404, f"There is no {name} {record_id}")
+        if editable and not record.editable:
+            raise HTTPException(404, f"The screen can't edit {name} records")
+        return record, row
+
     async def tool(self, name: str) -> Tool:
         tool = await self.runner.get(name)
         if tool is None:
@@ -73,6 +89,10 @@ class Screen:
 
     def page(self, title: str, body: Markup, *, at: str = "", status: int = 200) -> HTMLResponse:
         return HTMLResponse(self.site.page(title, body, at), status)
+
+
+def _to_record(name: str, record_id: Any, done: str) -> Response:
+    return RedirectResponse(f"{pages.record_url(name, record_id)}?done={quote(done)}", 303)
 
 
 def _screen(request: Request) -> Screen:
@@ -95,7 +115,11 @@ async def pending(screen: UseScreen, done: str = "") -> Response:
         for name in governed_models(screen.runner.records)
         for row in await store.with_status(screen.records[name], STATUS_PROPOSED)
     ]
-    return screen.page("Pending approvals", pages.pending(waiting, done), at="/pending")
+    changes = Changes(screen.runner.service)
+    moved = {
+        row.id for name, _, row in waiting if name == CHANGE_TYPE and await changes.has_moved(row)
+    }
+    return screen.page("Pending approvals", pages.pending(waiting, moved, done), at="/pending")
 
 
 @router.get("/records/{name}")
@@ -117,17 +141,84 @@ async def record_list(
         query=q,
         page=page,
         more=more,
+        deletable=name in screen.runner.service.records,
     )
     return screen.page(name, body, at=f"/records/{name}")
 
 
 @router.get("/records/{name}/{record_id}")
-async def record_detail(screen: UseScreen, name: str, record_id: str) -> Response:
-    record = screen.record_type(name)
-    row = await store.find(record, record_id)
-    if row is None:
+async def record_detail(screen: UseScreen, name: str, record_id: str, done: str = "") -> Response:
+    record, row = await screen.row(name, record_id)
+    changeable = name in screen.runner.service.records
+    body = pages.record_detail(name, record, row, changeable=changeable, done=done)
+    return screen.page(f"{name} {record_id}", body)
+
+
+@router.get("/records/{name}/{record_id}/edit")
+async def edit_form(screen: UseScreen, name: str, record_id: str) -> Response:
+    record, row = await screen.row(name, record_id, editable=True)
+    form_fields = forms.edit_fields(record)
+    values = {f.name: forms.shown(f, getattr(row, f.name)) for f in form_fields}
+    base = await screen.runner.service.version_now(name, row.id)
+    return screen.page(f"Edit {name} {record_id}", pages.edit_form(form_fields, values, base))
+
+
+@router.post("/records/{name}/{record_id}/edit")
+async def save_edit(screen: UseScreen, name: str, record_id: str, request: Request) -> Response:
+    record, row = await screen.row(name, record_id, editable=True)
+    posted = await _posted(request)
+    form_fields = forms.edit_fields(record)
+    base = await screen.runner.service.version_now(name, row.id)
+
+    def again(problem: str) -> Response:
+        body = pages.edit_form(form_fields, posted, base, problem)
+        return screen.page(f"Edit {name} {record_id}", body, status=422)
+
+    try:
+        changed = forms.parse_edit(form_fields, posted, row)
+    except forms.FormError as exc:
+        return again(str(exc))
+    if not changed:
+        return _to_record(name, row.id, "Nothing changed")
+    if posted.get("_base") != str(base):
+        return again(
+            "The record changed after you opened this form. These fields differ from it now: "
+            f"{', '.join(changed)}. Save again to replace them."
+        )
+    allow_retired = posted.get("_allow_retired") == "true"
+    outcome = await screen.runner.run(
+        "update",
+        {
+            "record_type": name,
+            "id": str(row.id),
+            "fields": changed,
+            "allow_retired": allow_retired,
+        },
+    )
+    if not outcome.ok:
+        return again(json.dumps(outcome.data, ensure_ascii=False))
+    return _to_record(name, row.id, f"Saved: {', '.join(changed)}")
+
+
+@router.get("/records/{name}/{record_id}/history")
+async def record_history(screen: UseScreen, name: str, record_id: str) -> Response:
+    screen.record_type(name)
+    found = await screen.runner.service.history(name, record_id, limit=MAX_FOUND)
+    if "error" in found:
         raise HTTPException(404, f"There is no {name} {record_id}")
-    return screen.page(f"{name} {record_id}", pages.record_detail(name, record, row))
+    current = await screen.runner.service.current(name, found["id"])
+    body = pages.record_history(name, found, current)
+    return screen.page(f"History of {name} {record_id}", body)
+
+
+@router.get("/deleted/{name}")
+async def deleted(screen: UseScreen, name: str, done: str = "") -> Response:
+    screen.record_type(name)
+    found = await screen.runner.service.history(name, limit=MAX_FOUND)
+    if "error" in found:
+        raise HTTPException(404, f"The screen can't delete {name} records")
+    body = pages.deleted(name, found["deleted"], done)
+    return screen.page(f"Deleted {name} records", body)
 
 
 @router.get("/tools")
@@ -158,12 +249,23 @@ async def run_tool(screen: UseScreen, name: str, request: Request) -> Response:
     if posted.get("_confirm") != "yes":
         hit = await screen.runner.affected(name, args)
         if hit.removes:
-            return screen.page(f"Confirm {name}", pages.confirm(name, hit, posted))
+            effect = (
+                await screen.runner.service.preview_delete(args["record_type"], args["id"])
+                if name in ("delete", ERASE_TOOL) and hit.before
+                else {}
+            )
+            return screen.page(f"Confirm {name}", pages.confirm(name, hit, posted, effect))
     outcome = await screen.runner.run(name, args)
-    if outcome.ok and posted.get("_from") == "pending":
+    if outcome.ok and (then := posted.get("_from")):
         done = f"{name} finished: {args.get('record_type')} {args.get('id')}"
-        return RedirectResponse(f"/pending?done={quote(done)}", 303)
-    return screen.page(name, pages.result(name, outcome), status=200 if outcome.ok else 422)
+        if name == "restore":
+            return _to_record(args["record_type"], args["id"], done)
+        path = "/pending" if then == "pending" else pages.deleted_url(args["record_type"])
+        return RedirectResponse(f"{path}?done={quote(done)}", 303)
+    body = pages.result(name, outcome)
+    if name == "restore" and outcome.data.get("error") == RETIRED_ADDRESS:
+        body = pages.restore_anyway(body, posted)
+    return screen.page(name, body, status=200 if outcome.ok else 422)
 
 
 def create_admin_app(brain: Any | None = None) -> FastAPI:

@@ -42,6 +42,16 @@ EXPECTED_TOOLS = {
     "search_thoughts",
     "list_thoughts",
     "thought_stats",
+    # the same in every brain
+    "find",
+    "add",
+    "update",
+    "delete",
+    "history",
+    "restore",
+    # decide proposed changes only
+    "approve",
+    "reject",
 }
 
 
@@ -204,13 +214,6 @@ def test_thought_has_governance_mixin_columns():
         assert name in cols, f"missing governance column: {name}"
     assert "supersedes_id" in cols
     assert "superseded_by_id" in cols
-
-
-def test_open_registers_no_governance_tools():
-    """open-brain has no in-place approve/reject/deprecate gate (Sub-B) — promotion
-    to a knowledge brain is WS-6.2. EXPECTED_TOOLS above already pins the exact
-    tool set (no governance tools included); this test names the omission directly."""
-    assert not {"approve", "reject", "deprecate"} & EXPECTED_TOOLS
 
 
 def _sqlite_ddl_table(name: str, orm_table: sa.FromClause, metadata: sa.MetaData) -> sa.Table:
