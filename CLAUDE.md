@@ -41,3 +41,14 @@ style of that module.
 <!-- code-standards:end -->
 
 Host moves: follow `docs/operations/host-move.md` (registry, workspace CLAUDE.md, retired-hosts.toml).
+
+Admin screen: `src/core/admin`, port 8001, tailnet only. See `docs/operations/admin-screen.md`.
+
+## Known non-obvious invariants
+
+- The admin app has no key check, so none of its routes may be mounted on the public app. Only
+  `src/core/admin/tools.py` may use `acting_as_approver()`.
+- Each brain declares `records` and `tool_targets` in its `__init__.py`. A new write tool needs a
+  `ToolTarget`, or the admin log can't name its record type; a tool that takes a record out of use
+  needs `removes=True`, or it runs with no confirm step.
+- Open Brain's reads ignore `status`, so deprecating a thought doesn't hide it.

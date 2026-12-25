@@ -40,7 +40,7 @@ pre { background: var(--soft); padding: .5rem; border-radius: .25rem; font-size:
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: start; vertical-align: top; padding: .5rem;
   border-bottom: 1px solid var(--line); }
-td { overflow-wrap: anywhere; }
+td { overflow-wrap: break-word; }
 label { display: block; font-weight: 600; }
 .field { margin: 1rem 0; }
 input, select, textarea, button { font: inherit; padding: .4rem .6rem; }
@@ -201,7 +201,7 @@ def record_list(
 
 def _when(row: Any) -> str:
     moment = getattr(row, "created_at", None) or getattr(row, "updated_at", None)
-    return moment.strftime("%Y-%m-%d %H:%M") if moment else ""
+    return moment.strftime("%Y-%m-%d") if moment else ""
 
 
 def record_detail(name: str, record: RecordType, row: Any) -> Markup:
@@ -259,7 +259,12 @@ _KIND_HINT = {"lines": "one per line", "json": "JSON"}
 
 def _field(field: Field, value: str) -> Markup:
     hints = [_KIND_HINT[field.kind]] if field.kind in _KIND_HINT else []
-    hints.append("required" if field.required else f"default: {json.dumps(field.default)}")
+    if field.required:
+        hints.append("required")
+    elif field.default is None:
+        hints.append("optional")
+    else:
+        hints.append(f"default: {json.dumps(field.default)}")
     return html(t"""<div class="field"><label for="arg-{field.name}">{field.name}
 <span class="muted">({", ".join(hints)})</span></label>{_control(field, value)}</div>""")
 

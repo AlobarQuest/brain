@@ -301,6 +301,8 @@ async def test_unknown_things_are_404(client, path):
 
 
 async def test_add_runs_the_tool_as_approver_and_logs_the_new_id(client):
+    from src.core.db import get_engine
+
     r = await client.post(
         "/tools/add_note", data={"body": "one\r\ntwo", "tags": "a\r\nb\r\n", "loud": ""}
     )
@@ -309,6 +311,10 @@ async def test_add_runs_the_tool_as_approver_and_logs_the_new_id(client):
     assert (entry["record_type"], entry["record_id"]) == ("note", "1")
     assert entry["arguments"] == {"body": "one\ntwo", "tags": ["a", "b"]}
     assert entry["result"]["loud"] is None
+    # SQL NULL, not a JSON null: "added" and "had no copy" must be findable with IS NULL.
+    async with get_engine().connect() as conn:
+        found = await conn.scalar(sa.text("SELECT count(*) FROM admin_log WHERE before IS NULL"))
+    assert found == 1
 
 
 async def test_permanent_delete_confirms_first_and_keeps_a_copy(client):

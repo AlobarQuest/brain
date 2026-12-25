@@ -20,7 +20,7 @@ from src.core.records import RecordType
 
 logger = logging.getLogger(__name__)
 
-_JSON = sa.JSON().with_variant(JSONB, "postgresql")
+_JSON = sa.JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
 
 
 class Base(DeclarativeBase):
