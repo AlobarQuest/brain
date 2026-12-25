@@ -1,6 +1,6 @@
 # Uniform record tools and history: design
 
-Status: draft, waiting for Devon's approval.
+Status: approved by Devon on 2026-12-25.
 
 ## Intent
 
