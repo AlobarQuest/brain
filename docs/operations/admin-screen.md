@@ -18,12 +18,28 @@ own address. That stops a web page, not a program on the tailnet.
 
 ## Addresses
 
-| Brain | Host port | Address |
-|---|---|---|
-| App | 8101 | `http://ovh-vps1:8101` |
-| Infra | 8102 | `http://ovh-vps1:8102` |
-| Open | 8103 | `http://ovh-vps1:8103` |
-| Code | 8104 | `http://ovh-vps1:8104` |
+| Brain | Host port | Address | Secure address, on `ovh-vps1.tail70f862.ts.net` |
+|---|---|---|---|
+| App | 8101 | `http://ovh-vps1:8101` | port 8441 |
+| Infra | 8102 | `http://ovh-vps1:8102` | port 8442 |
+| Open | 8103 | `http://ovh-vps1:8103` | port 8443 |
+| Code | 8104 | `http://ovh-vps1:8104` | port 8444 |
+
+## Show the screen in the PMO
+
+The PMO (`https://work.alobar.net`) embeds a screen in its page for that brain. It's the only site that can:
+`frame-ancestors` in `src/core/admin/app.py` names it. The browser stops other PMO content from reading an
+embedded screen or using its controls.
+
+The PMO uses `https`, so it needs the secure address. To add one, run the following on the VPS:
+
+```sh
+tailscale serve --bg --https=SECURE_PORT http://127.0.0.1:HOST_PORT
+```
+
+The PMO page `Library/Brains/Admin screen` holds the code, copied from
+[admin-screen-library.md](pmo/admin-screen-library.md). A brain's page calls it, for example
+`${brains.adminScreen("App Brain", 8441)}`.
 
 ## Publish the port
 

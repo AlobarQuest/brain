@@ -345,6 +345,13 @@ async def test_posts_from_elsewhere_are_refused(client, origin):
     assert await _log() == []
 
 
+async def test_only_the_pmo_can_embed_the_screen(client):
+    policy = (await client.get("/tools")).headers["content-security-policy"]
+    assert [d for d in policy.split("; ") if d.startswith("frame-ancestors")] == [
+        "frame-ancestors https://work.alobar.net"
+    ]
+
+
 @pytest.mark.parametrize(
     ("host", "status"),
     [
