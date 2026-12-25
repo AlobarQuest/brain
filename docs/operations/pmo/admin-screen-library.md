@@ -15,7 +15,7 @@ function brains.adminScreen(name, port)
       src = address,
       title = name .. " admin screen",
       allow = "local-network-access; local-network",
-      style = "width:100%; height:80vh; border:1px solid #8888; border-radius:6px;"
+      style = "box-sizing:border-box; width:100%; height:80vh; border:1px solid #8888; border-radius:6px;"
     }
   })
 end
