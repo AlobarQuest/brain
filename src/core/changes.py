@@ -24,6 +24,7 @@ from src.core.governance import (
     STATUS_APPROVED,
     STATUS_PROPOSED,
     GovernanceMixin,
+    mark_rejected,
     require_approver,
 )
 from src.core.history import caller
@@ -81,11 +82,14 @@ class Changes:
     async def propose_update(
         self, record_type: str, id: RecordId, fields: dict[str, Any], *, allow_retired: bool = False
     ) -> dict:
-        edit = await self._service.plan_update(record_type, id, fields, allow_retired)
+        async with get_session_factory()() as session:
+            row = await self._service.resolve(session, record_type, id)
+            # Read before the values, so that an edit made in between counts as a newer one.
+            base = await self._service.latest_version(session, record_type, row.id)
+        edit = await self._service.plan_update(record_type, plain_id(row.id), fields, allow_retired)
         if not edit.changed:
             return edit.unchanged()
         async with get_session_factory()() as session:
-            base = await self._service.latest_version(session, record_type, edit.row.id)
             await self._service.write_update(session, edit, {})  # finds what would refuse it
             await session.rollback()
         new = edit_model(edit.record).model_validate(edit.changed)
@@ -108,7 +112,7 @@ class Changes:
     async def propose_delete(self, record_type: str, id: RecordId) -> dict:
         record = self._service.record_type(record_type)
         async with get_session_factory()() as session:
-            row = await self._service.resolve(session, record_type, id)
+            row = await self._service.resolve(session, record_type, id, lock=True)
             row_id = plain_id(row.id)
             change = PendingChange(
                 action="delete",
@@ -175,8 +179,7 @@ class Changes:
             row = await self._service.resolve(
                 session, change.record_type, change.record_id, lock=True
             )
-            newest = await self._service.latest_version(session, change.record_type, row.id)
-            if newest > change.base_version and not acknowledge:
+            if not acknowledge and await self._moved(session, change, row):
                 raise RecordError(
                     "conflict_unacknowledged",
                     conflict_note="the record changed after this change was proposed",
@@ -203,9 +206,26 @@ class Changes:
         }
 
     @reported
-    async def check_open(self, id: RecordId) -> dict:
-        """An empty dict when the change still waits, or the error that says why it can't be
-        decided."""
+    async def reject(self, id: RecordId, reason: str, reviewed_by: str | None = None) -> dict:
+        if not require_approver():
+            raise RecordError("not_authorized")
         async with get_session_factory()() as session:
-            await self._open(session, id)
-        return {}
+            mark_rejected(await self._open(session, id, lock=True), reason, reviewed_by)
+            await session.commit()
+        return {"rejected": True, "record_type": CHANGE_TYPE, "id": id}
+
+    async def has_moved(self, change: PendingChange) -> bool:
+        """Whether the record changed or went after the change was proposed."""
+        async with get_session_factory()() as session:
+            try:
+                row = await self._service.resolve(session, change.record_type, change.record_id)
+            except RecordError:
+                return True
+            return await self._moved(session, change, row)
+
+    async def _moved(self, session: AsyncSession, change: PendingChange, row: Any) -> bool:
+        newest = await self._service.latest_version(session, change.record_type, row.id)
+        # The versions that show a change may be purged by now, so compare the values too.
+        return newest > change.base_version or any(
+            store.plain(getattr(row, name)) != value for name, value in change.before.items()
+        )

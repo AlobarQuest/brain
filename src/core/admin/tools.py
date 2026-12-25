@@ -13,7 +13,7 @@ from src.core import record_store as store
 from src.core.address_guard import fetch_address_book
 from src.core.admin import audit
 from src.core.changes import CHANGE, CHANGE_TYPE
-from src.core.erase import erase
+from src.core.erase import erase, has_traces
 from src.core.governance import acting_as_approver
 from src.core.history import ACTOR_ADMIN, acting_as
 from src.core.record_service import RecordService
@@ -113,6 +113,11 @@ class ToolRunner:
             gone = await self._deleted(record_type, value)
             if gone is not None:
                 return Affected(record_type, str(value), *gone, removes)
+            if await has_traces(record_type, value):
+                note = (
+                    "Deleted, and past the time its versions are kept. Only log entries are left."
+                )
+                return Affected(record_type, str(value), str(value), {"record": note}, removes)
         return Affected(record_type, str(value), None, None, removes)
 
     async def _deleted(self, record_type: str, value: Any) -> tuple[str, dict[str, Any]] | None:
@@ -134,8 +139,16 @@ class ToolRunner:
             hit.before,
         )
         outcome = await self._call(name, args)
-        await audit.finish(entry, outcome.ok, outcome.data)
+        await audit.finish(entry, outcome.ok, outcome.data, await self._added(name, args, outcome))
         return outcome
+
+    async def _added(self, name: str, args: dict[str, Any], outcome: Outcome) -> Any | None:
+        """The id of the record this call added, when its tool doesn't return one."""
+        target = self._targets.get(name)
+        if not outcome.ok or target is None or target.saved_as is None:
+            return None
+        model = self.records[target.record_type or ""].model
+        return await store.newest_id(model, target.saved_as, args[target.saved_as])
 
     async def _call(self, name: str, args: dict[str, Any]) -> Outcome:
         try:

@@ -99,12 +99,12 @@ async def enrich(edit: Edit) -> dict[str, Any]:
         raise RecordError("embedding_failed", hint="nothing was changed; try again") from exc
 
 
-def _texts(value: Any) -> Iterator[str]:
+def texts_in(value: Any) -> Iterator[str]:
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict | list):
         for item in value.values() if isinstance(value, dict) else value:
-            yield from _texts(item)
+            yield from texts_in(item)
 
 
 def reported[**P](method: Callable[P, Awaitable[dict]]) -> Callable[P, Awaitable[dict]]:
@@ -172,15 +172,15 @@ class RecordService:
         by_key: bool = False,
     ) -> Any:
         """The row a caller named by its id or its natural key. Raises ``not_found``.
-        ``by_key`` allows only the natural key."""
+        An id wins over a key that looks like one. ``by_key`` allows only the natural key."""
         record = self.record_type(record_type)
         model = record.model
         row = None
-        if record.key != "id":
+        if not by_key and (key := store.usable_id(model, id)) is not None:
+            row = await session.get(model, key, with_for_update=lock or None)
+        if row is None and record.key != "id":
             stmt = sa.select(model).where(getattr(model, record.key) == record.stored_key(id))
             row = await session.scalar(stmt.with_for_update() if lock else stmt)
-        if row is None and not by_key and (key := store.usable_id(model, id)) is not None:
-            row = await session.get(model, key, with_for_update=lock or None)
         if row is None:
             raise RecordError("not_found", record_type=record_type, id=id)
         return row
@@ -207,7 +207,7 @@ class RecordService:
         """Refuse values that name a retired host address, unless the caller allows it."""
         if not record.guard_addresses:
             return AddressHits((), ())
-        hits = scan(_texts(values), await self._address_book())
+        hits = scan(texts_in(values), await self._address_book())
         if hits.any_retired and not allow_retired:
             raise RecordError(**refusal(hits))
         return hits

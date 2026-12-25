@@ -140,3 +140,21 @@ async def test_starter_rules_show_in_a_normal_read(pg_brain):
     await seed("code")
     read = (await mcp.call_tool("get_rules", {"road_slug": "meta-discipline"})).structured_content
     assert len(read["rules"]) == 2
+
+
+async def test_starter_rule_waits_for_its_road(pg_brain):
+    from src.brains.code.models import Road, Rule
+
+    pg_brain("code")
+    await seed("code")
+    slug = (await texts(Rule, "road_slug"))[0]
+    kept = [s for s in await texts(Rule, "road_slug") if s != slug]
+    await execute(f"DELETE FROM rules WHERE road_slug = '{slug}'")
+    await execute(f"DELETE FROM roads WHERE slug = '{slug}'")
+    await execute("DELETE FROM seeded WHERE record_type = 'rule'")
+    await seed("code")
+    assert slug not in await texts(Road, "slug")
+    assert await texts(Rule, "road_slug") == kept
+    await execute(f"DELETE FROM seeded WHERE key = '{slug}'")
+    await seed("code")
+    assert slug in await texts(Rule, "road_slug")

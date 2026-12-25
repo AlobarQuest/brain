@@ -46,9 +46,14 @@ async def current(session: AsyncSession, record: RecordType, id: Any) -> dict[st
     return None if snapshot is None else readable(record, snapshot)
 
 
-def title(record: RecordType, entry: RecordHistory) -> str:
+def row_of(record: RecordType, snapshot: dict[str, Any]) -> SimpleNamespace:
+    """A snapshot with the attributes that a type's title and summary read."""
     names = column_names(record.model)
-    return record.title(SimpleNamespace(**{k: entry.snapshot.get(c) for k, c in names.items()}))
+    return SimpleNamespace(**{k: snapshot.get(c) for k, c in names.items()})
+
+
+def title(record: RecordType, entry: RecordHistory) -> str:
+    return record.title(row_of(record, entry.snapshot))
 
 
 def describe(entry: RecordHistory) -> dict[str, Any]:

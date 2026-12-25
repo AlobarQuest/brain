@@ -55,6 +55,7 @@ class RecordType:
     enrich: Enrich | None = None
     prepare: Prepare | None = None
     guard_addresses: bool = True  # refuse a retired host address in an update
+    reviewed: bool = True  # False: a record lands approved, and no one approves or rejects it
 
     def stored_key(self, value: Any) -> str:
         """A natural key from a caller, as the ``key`` column holds it."""
@@ -71,7 +72,15 @@ class ToolTarget:
     key: str = "id"
     removes: bool = False  # it can take an existing record out of use
     only_if: str | None = None  # it removes only when this argument is true
+    # For a tool that doesn't return the id of the record it added: the argument that the record
+    # holds as it was passed, in the column of the same name.
+    saved_as: str | None = None
 
 
 def governed_models(records: dict[str, RecordType]) -> dict[str, type]:
-    return {name: r.model for name, r in records.items() if issubclass(r.model, GovernanceMixin)}
+    """The types that approve and reject decide."""
+    return {
+        name: r.model
+        for name, r in records.items()
+        if r.reviewed and issubclass(r.model, GovernanceMixin)
+    }

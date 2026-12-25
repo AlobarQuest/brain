@@ -15,7 +15,6 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from src.core.governance import GovernanceMixin, governance_check_constraints
 from src.core.proposed import SUMMARY_MAX, proposed_fields, register_proposed_route
-from src.core.records import governed_models
 from src.core.registry import Capabilities
 
 APPROVER_KEY = "a" * 64
@@ -253,8 +252,26 @@ def test_real_brain_serializers(monkeypatch, brain_type, record_type, row, title
     assert out["summary"] == summary
 
 
+def _capture_decidable(brain_type, monkeypatch) -> set[str]:
+    """The record types that the brain's registered approve and reject tools accept."""
+    from fastmcp import FastMCP
+
+    from src.core import record_tools
+
+    captured: dict = {}
+
+    def register(_mcp, records, *, changes=None, **_options):
+        captured.update(records)
+        if changes is not None:
+            captured["change"] = None
+
+    monkeypatch.setattr(record_tools, "register_governance_tools", register)
+    importlib.import_module(f"src.brains.{brain_type}").register(FastMCP("t"))
+    return set(captured)
+
+
 @pytest.mark.parametrize("brain_type", ["app", "infra", "code", "open"])
-def test_proposed_sources_are_the_governed_records_and_changes(monkeypatch, brain_type):
-    records = importlib.import_module(f"src.brains.{brain_type}").records
-    expected = {*governed_models(records), "change"}
-    assert set(_capture_sources(brain_type, monkeypatch)) == expected
+def test_every_proposed_source_can_be_decided(monkeypatch, brain_type):
+    assert set(_capture_sources(brain_type, monkeypatch)) == _capture_decidable(
+        brain_type, monkeypatch
+    )

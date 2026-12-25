@@ -82,7 +82,7 @@ async def prepare_app(session: AsyncSession, row: App, changed: dict) -> dict:
     if (bad := invalid_app_fields(changed)) is not None:
         raise RecordError(bad)
     if "slug" in changed:
-        chunks = sum((await KnowledgeRepository(session).count_by_type(row.slug)).values())
+        chunks = await KnowledgeRepository(session).count_all(row.slug)
         if chunks:
             raise RecordError("in_use", fields=["slug"], hint=f"{chunks} knowledge chunks use it")
     if changed.get("github_repo"):

@@ -95,15 +95,14 @@ def register_record_tools(
     records: dict[str, RecordType],
     *,
     address_book: AddressBookSource = fetch_address_book,
-    deprecate: bool = True,
 ) -> RecordService:
     """Register the six tools, and approve, reject, and deprecate. Register the brain's own
     add tools too, because ``add`` calls them."""
     service = RecordService(records, address_book)
     changes = Changes(service)
     adder = Adder(mcp, service)
-    governed = governed_models(records) if deprecate else {}
-    register_governance_tools(mcp, governed, changes=changes, deprecate=deprecate)
+    governed = governed_models(records)
+    register_governance_tools(mcp, governed, changes=changes)
 
     @mcp.tool()
     async def find(record_type: str, text: str = "", limit: int = 20) -> dict:

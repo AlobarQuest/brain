@@ -302,6 +302,11 @@ class KnowledgeRepository:
         )
         return {row[0]: row[1] for row in result.all()}
 
+    async def count_all(self, app_slug: str) -> int:
+        """Every chunk that names the app, inactive ones included."""
+        stmt = select(func.count()).where(AppKnowledge.app_slug == app_slug)
+        return await self.session.scalar(stmt) or 0
+
     async def deactivate_all_for_app(self, app_slug: str) -> int:
         result = await self.session.execute(
             update(AppKnowledge)

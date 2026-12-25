@@ -335,6 +335,14 @@ async def _approve_record(
         return {"approved": True, "record_type": record_type, "id": id, "status": rec.status}
 
 
+def mark_rejected(rec: Any, reason: str, reviewed_by: str | None) -> None:
+    rec.status = STATUS_DEPRECATED
+    rec.reviewed_by = (reviewed_by or "").strip() or APPROVER_IDENTITY
+    rec.reviewed_at = datetime.now(UTC)
+    note = f"REJECTED: {reason}"
+    rec.conflict_note = f"{rec.conflict_note} | {note}" if rec.conflict_note else note
+
+
 async def _reject_record(
     records: dict[str, type],
     record_type: str,
@@ -351,11 +359,7 @@ async def _reject_record(
         rec, err = await _get_governed_record(session, records, record_type, id)
         if err:
             return err
-        rec.status = STATUS_DEPRECATED
-        rec.reviewed_by = (reviewed_by or "").strip() or APPROVER_IDENTITY
-        rec.reviewed_at = datetime.now(UTC)
-        note = f"REJECTED: {reason}"
-        rec.conflict_note = f"{rec.conflict_note} | {note}" if rec.conflict_note else note
+        mark_rejected(rec, reason, reviewed_by)
         await session.commit()
         return {"rejected": True, "record_type": record_type, "id": id}
 
@@ -376,12 +380,12 @@ async def _deprecate_record(records: dict[str, type], record_type: str, id: int 
 
 
 def register_governance_tools(
-    mcp, records: dict[str, type], *, changes: Changes | None = None, deprecate: bool = True
+    mcp, records: dict[str, type], *, changes: Changes | None = None
 ) -> None:
     """Register approve/reject/deprecate for a brain's governed record types.
     `records` maps a record_type name → its GovernanceMixin model class. With `changes`,
     approve and reject also decide proposed updates and deletes, as the type `change`."""
-    from src.core.changes import CHANGE_TYPE, PendingChange
+    from src.core.changes import CHANGE_TYPE
 
     @mcp.tool()
     async def approve(
@@ -408,13 +412,10 @@ def register_governance_tools(
         is appended to conflict_note (prefixed REJECTED:), preserving any flag.
         reviewed_by optionally names the human reviewer (blank → the approver identity)."""
         if changes and record_type == CHANGE_TYPE:
-            if require_approver() and (error := await changes.check_open(id)):
-                return error
-            decidable = {CHANGE_TYPE: PendingChange}
-            return await _reject_record(decidable, record_type, id, reason, reviewed_by)
+            return await changes.reject(id, reason, reviewed_by)
         return await _reject_record(records, record_type, id, reason, reviewed_by)
 
-    if not deprecate:
+    if not records:
         return
 
     @mcp.tool(name="deprecate")

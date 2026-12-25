@@ -21,6 +21,9 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import sqlalchemy as sa
+
+from src.brains.code.models import Road
 from src.brains.code.repositories.roads import RoadRepository
 from src.brains.code.repositories.rules import RuleRepository
 from src.core.db import get_session_factory
@@ -52,9 +55,12 @@ async def seed(force: bool = False) -> None:
         rules_repo = RuleRepository(session)
 
         roads = await take_unseeded(session, "road", roads, "slug", force=force)
-        rules = await take_unseeded(session, "rule", rules, "rule", force=force)
         # Roads first — rules reference roads.slug. Roads are ungoverned; no stamp.
         roads_inserted = sum([await roads_repo.add_if_not_exists(r) for r in roads])
+        # A rule whose road was deleted waits, unlisted, in case the road comes back.
+        known = set(await session.scalars(sa.select(Road.slug)))
+        rules = [r for r in rules if r["road_slug"] in known]
+        rules = await take_unseeded(session, "rule", rules, "rule", force=force)
         # Rules are governed — curated seed data lands approved/informational.
         rules_inserted = sum(
             [await rules_repo.add_if_not_exists({**r, **_seed_governance()}) for r in rules]

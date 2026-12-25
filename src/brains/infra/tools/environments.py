@@ -6,7 +6,11 @@ from fastmcp import FastMCP
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.brains.infra.models import Environment
-from src.brains.infra.repositories.environments import EnvironmentRepository, previous_after
+from src.brains.infra.repositories.environments import (
+    EnvironmentRepository,
+    has_moved,
+    previous_after,
+)
 from src.core.db import get_session_factory
 from src.core.governance import require_approver
 from src.core.records import RecordError
@@ -120,8 +124,12 @@ async def prepare_environment(_session: AsyncSession, row: Environment, changed:
     if "previous" in changed:
         if (bad := _invalid_previous(changed["previous"])) is not None:
             raise RecordError(**bad)
-        return {}
-    return {"previous": previous_after(row, addresses, date.today())}
+        previous = {}
+    else:
+        previous = {"previous": previous_after(row, addresses, date.today())}
+    if "current_since" in changed or not has_moved(row.addresses, addresses):
+        return previous
+    return previous | {"current_since": date.today()}
 
 
 def register_environment_tools(mcp: FastMCP) -> None:

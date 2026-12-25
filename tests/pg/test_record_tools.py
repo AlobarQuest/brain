@@ -11,7 +11,7 @@ from src.core.db import get_session_factory
 from src.core.registry import load_brain
 from tests.pg import samples
 from tests.pg.conftest import BRAINS
-from tests.pg.samples import EVERY_TYPE, SAMPLES
+from tests.pg.samples import EVERY_TYPE, SAMPLES, reload
 
 APPROVER, CONTRIBUTOR = "a" * 64, "c" * 64
 TOOLS = ("find", "add", "update", "delete", "history", "restore")
@@ -274,5 +274,7 @@ async def test_open_decides_changes_but_not_thoughts(pg_brain):
     pg_brain("open")
     row = await samples.thought()
     async with calling() as call:
-        result = await call("approve", record_type="thought", id=str(row.id))
-    assert result == {"error": "unknown_record_type", "allowed": []}
+        named = {"record_type": "thought", "id": str(row.id)}
+        for result in (await call("approve", **named), await call("reject", **named, reason="no")):
+            assert result == {"error": "unknown_record_type", "allowed": []}
+    assert (await reload(row)).status == "approved"

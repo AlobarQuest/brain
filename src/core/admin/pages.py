@@ -418,6 +418,14 @@ def tool_form(
 <form method="post" action="{_tool_url(tool.name)}">{controls}<button>Run</button></form>""")
 
 
+def restore_anyway(refused: Markup, posted: Mapping[str, str]) -> Markup:
+    """The refusal, with a button for text that names an old address on purpose."""
+    again = {k: v for k, v in posted.items() if k != "_from"} | {"allow_retired": "true"}
+    return html(t"""{refused}<p>The record names a retired host address. If that's part of its
+history, restore it as it is.</p>
+<div class="actions">{_post_button("restore", "Restore anyway", again)}</div>""")
+
+
 _KEPT = {
     ERASE_TOOL: "Every copy in this database is removed. You can't undo this.",
     "delete": "You can restore it later from the deleted records page.",

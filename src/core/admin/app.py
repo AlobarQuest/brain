@@ -14,10 +14,11 @@ from fastmcp.tools.base import Tool
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from src.core import record_store as store
+from src.core.address_guard import RETIRED_ADDRESS
 from src.core.admin import audit, forms, pages
 from src.core.admin.markup import Markup
 from src.core.admin.tools import ERASE_TOOL, ToolRunner
-from src.core.changes import CHANGE_TYPE
+from src.core.changes import CHANGE_TYPE, Changes
 from src.core.config import get_settings
 from src.core.governance import STATUS_PROPOSED
 from src.core.record_service import MAX_FOUND
@@ -114,12 +115,9 @@ async def pending(screen: UseScreen, done: str = "") -> Response:
         for name in governed_models(screen.runner.records)
         for row in await store.with_status(screen.records[name], STATUS_PROPOSED)
     ]
-    service = screen.runner.service
+    changes = Changes(screen.runner.service)
     moved = {
-        row.id
-        for name, _, row in waiting
-        if name == CHANGE_TYPE
-        and await service.version_now(row.record_type, row.record_id) > row.base_version
+        row.id for name, _, row in waiting if name == CHANGE_TYPE and await changes.has_moved(row)
     }
     return screen.page("Pending approvals", pages.pending(waiting, moved, done), at="/pending")
 
@@ -264,7 +262,10 @@ async def run_tool(screen: UseScreen, name: str, request: Request) -> Response:
             return _to_record(args["record_type"], args["id"], done)
         path = "/pending" if then == "pending" else pages.deleted_url(args["record_type"])
         return RedirectResponse(f"{path}?done={quote(done)}", 303)
-    return screen.page(name, pages.result(name, outcome), status=200 if outcome.ok else 422)
+    body = pages.result(name, outcome)
+    if name == "restore" and outcome.data.get("error") == RETIRED_ADDRESS:
+        body = pages.restore_anyway(body, posted)
+    return screen.page(name, body, status=200 if outcome.ok else 422)
 
 
 def create_admin_app(brain: Any | None = None) -> FastAPI:

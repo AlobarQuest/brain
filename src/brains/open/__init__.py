@@ -16,16 +16,17 @@ records = {
         derived=("embedding", "metadata_"),
         enrich=enrich_thought,
         add=Add(run=add_thought),
+        reviewed=False,
     )
 }
-tool_targets = {"capture_thought": ToolTarget("thought")}
+tool_targets = {"capture_thought": ToolTarget("thought", saved_as="content")}
 
 
 def register(mcp) -> None:
     register_thought_tools(mcp)
     # No deprecate: every thought lands approved, and reads here ignore status. approve and
     # reject decide proposed changes only.
-    register_record_tools(mcp, records, deprecate=False)
+    register_record_tools(mcp, records)
 
 
 def register_routes(app) -> None:

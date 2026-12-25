@@ -276,3 +276,33 @@ def test_importing_every_brain_builds_its_edit_models():
     for name in BRAINS:
         for record in importlib.import_module(f"src.brains.{name}").records.values():
             assert list(edit_model(record).model_fields) == list(record.editable)
+
+
+async def test_an_id_wins_over_a_name_that_looks_like_one(pg_brain):
+    records = service(pg_brain("code"))
+    first = await samples.road("alpha")
+    other = await samples.road(str(first.id))
+    result = await records.update("road", str(first.id), {"summary": "changed"})
+    assert result["id"] == first.id
+    assert (await reload(other)).summary != "changed"
+    assert (await records.delete("road", first.id))["id"] == first.id
+    assert (await records.update("road", other.slug, {"summary": "by name"}))["id"] == other.id
+
+
+async def test_moving_an_environment_starts_a_new_date(pg_brain):
+    records = service(pg_brain("infra"))
+    row = await SAMPLES["infra", "environment"].make()
+    await records.update("environment", "prod-x", {"addresses": {"ipv4": "203.0.113.77"}})
+    moved = await reload(row)
+    assert moved.current_since == date.today()
+    assert moved.previous[-1]["until"] == date.today().isoformat()
+    before = {"addresses": row.addresses, "current_since": "2026-03-04"}
+    await records.update("environment", "prod-x", before)
+    assert (await reload(row)).current_since == date(2026, 3, 4)
+
+
+async def test_slug_of_an_app_with_hidden_knowledge_stays(pg_brain):
+    records = service(pg_brain("app"))
+    row = await samples.chunk("old", status="deprecated")
+    assert row.is_active is False
+    assert (await records.update("app", "app-a", {"slug": "app-b"}))["error"] == "in_use"

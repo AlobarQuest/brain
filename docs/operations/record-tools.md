@@ -50,7 +50,9 @@ the record, its versions, its proposed changes, and its text in `admin_log`. You
 agents don't have it. If the text was a secret, rotate the secret as well.
 
 Erase covers the brain's own database. Database backups keep their copies until they expire, and
-another record that quotes the text keeps its copy.
+another record that quotes the text keeps its copy. After
+the old versions are purged, erase clears log entries by the record's type and ID, so an entry about
+another record that quotes an old text stays.
 
 ## Starter records
 

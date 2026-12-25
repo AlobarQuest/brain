@@ -1,12 +1,17 @@
 """Updates and deletes that a caller without the approver key proposes."""
 
+import asyncio
+
 import pytest
+import sqlalchemy as sa
 
 from src.core.address_guard import AddressBook
 from src.core.changes import Changes, PendingChange
+from src.core.db import get_session_factory
 from src.core.governance import acting_as_approver
-from src.core.history import ACTOR_CONTRIBUTOR, acting_as
+from src.core.history import ACTOR_CONTRIBUTOR, RecordHistory, acting_as
 from src.core.proposed import CUT_NOTE, SUMMARY_MAX, proposed_sources
+from src.core.record_service import RecordService
 from tests.pg import samples
 from tests.pg.samples import EVERY_TYPE, SAMPLES, reload, service, versions
 
@@ -17,8 +22,6 @@ async def approve(changes: Changes, id, acknowledge: bool = False) -> dict:
 
 
 async def change(id: int) -> PendingChange:
-    from src.core.db import get_session_factory
-
     async with get_session_factory()() as session:
         return await session.get_one(PendingChange, id)
 
@@ -151,7 +154,9 @@ async def test_change_is_decided_once(pg_brain):
     await approve(changes, waiting["change_id"])
     again = await approve(changes, waiting["change_id"])
     assert again["error"] == "already_decided"
-    assert (await changes.check_open(waiting["change_id"]))["error"] == "already_decided"
+    with acting_as_approver():
+        rejected = await changes.reject(waiting["change_id"], "no")
+    assert rejected["error"] == "already_decided"
 
 
 async def test_approve_needs_the_approver(pg_brain):
@@ -176,3 +181,54 @@ async def test_impossible_change_is_refused_when_proposed(pg_brain, record_type,
     id = "road-a" if record_type == "road" else 1
     result = await Changes(service(brain)).propose_update(record_type, id, fields)
     assert result["error"] == error
+
+
+async def test_edit_made_while_proposing_needs_an_acknowledgement(pg_brain):
+    brain = pg_brain("infra")
+    row = await SAMPLES["infra", "lesson"].make()
+    edits = ["an edit made meanwhile"]
+
+    async def slow_book():
+        if edits:
+            await service(brain).update("lesson", row.id, {"content": edits.pop()})
+        return None
+
+    changes = Changes(RecordService(brain.records, slow_book))
+    waiting = await changes.propose_update("lesson", row.id, {"content": "proposed"})
+    assert (await approve(changes, waiting["change_id"]))["error"] == "conflict_unacknowledged"
+    assert (await reload(row)).content == "an edit made meanwhile"
+
+
+async def test_conflict_still_shows_after_the_versions_are_purged(pg_brain):
+    brain = pg_brain("infra")
+    row = await SAMPLES["infra", "lesson"].make()
+    records = service(brain)
+    changes = Changes(records)
+    update = await changes.propose_update("lesson", row.id, {"content": "proposed"})
+    delete = await changes.propose_delete("lesson", row.id)
+    await records.update("lesson", row.id, {"content": "newer"})
+    async with get_session_factory()() as session:
+        await session.execute(sa.delete(RecordHistory))
+        await session.commit()
+    for waiting in (update, delete):
+        assert await changes.has_moved(await change(waiting["change_id"])) is True
+        result = await approve(changes, waiting["change_id"])
+        assert result["error"] == "conflict_unacknowledged"
+
+
+async def test_reject_waits_for_an_approval_in_progress(pg_brain):
+    brain = pg_brain("infra")
+    row = await SAMPLES["infra", "lesson"].make()
+    changes = Changes(service(brain))
+    waiting = await changes.propose_update("lesson", row.id, {"content": "new"})
+    id = waiting["change_id"]
+    async with get_session_factory()() as approving:
+        held = await approving.get(PendingChange, id, with_for_update=True)
+        with acting_as_approver():
+            rejecting = asyncio.create_task(changes.reject(id, "no"))
+            await asyncio.sleep(0.3)
+        assert not rejecting.done()
+        held.status = "approved"
+        await approving.commit()
+    assert (await rejecting)["error"] == "already_decided"
+    assert (await change(id)).status == "approved"

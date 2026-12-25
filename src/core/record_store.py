@@ -100,6 +100,13 @@ def usable_id(model: type, value: Any) -> Any | None:
     return None if isinstance(key, int) and abs(key) > _MAX_INTEGER_ID else key
 
 
+async def newest_id(model: Any, key: str, value: Any) -> Any | None:
+    """The id of the last record saved with this value."""
+    stmt = sa.select(model.id).where(columns(model)[key] == value)
+    async with get_session_factory()() as session:
+        return await session.scalar(stmt.order_by(model.created_at.desc()).limit(1))
+
+
 async def find(record: RecordType, value: Any, key: str = "id") -> Any | None:
     """The row whose ``key`` column equals ``value``, or None, also for an impossible id."""
     model = record.model

@@ -70,14 +70,17 @@ async def begin(
         return entry.id
 
 
-async def finish(entry_id: int, ok: bool, result: dict[str, Any]) -> None:
-    """Record the outcome, and the id when the tool added the record."""
+async def finish(
+    entry_id: int, ok: bool, result: dict[str, Any], added_id: Any | None = None
+) -> None:
+    """Record the outcome, and the id of a record that the tool added."""
     async with get_session_factory()() as session:
         entry = await session.get_one(AdminLog, entry_id)
         entry.outcome = "ok" if ok else "failed"
         entry.result = result
-        if entry.record_id is None and "id" in result:
-            entry.record_id = str(result["id"])
+        added_id = result.get("id", added_id)
+        if entry.record_id is None and added_id is not None:
+            entry.record_id = str(added_id)
         await session.commit()
         # WARNING because nothing configures logging and INFO is dropped.
         logger.warning(

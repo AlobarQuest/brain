@@ -6,7 +6,9 @@ from html import unescape
 import httpx
 import pytest
 
+from src.core import address_guard
 from src.core import record_store as store
+from src.core.address_guard import AddressBook
 from src.core.admin import audit, forms
 from src.core.admin.app import create_admin_app
 from src.core.changes import Changes
@@ -40,6 +42,11 @@ def typed(page: str) -> dict[str, str]:
     areas = re.findall(r'<textarea id="[^"]*" name="([^"]*)"[^>]*>\n(.*?)</textarea>', page, re.S)
     base = re.findall(r'name="_base" value="(\d+)"', page)
     return {k: unescape(v).replace("\n", "\r\n") for k, v in areas} | {"_base": base[0]}
+
+
+def hidden(page: str) -> dict[str, str]:
+    """What the page's own button posts."""
+    return dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', page))
 
 
 async def log() -> list[tuple]:
@@ -121,7 +128,7 @@ async def test_delete_confirms_then_restores(screen):
     page = (await client.post("/tools/delete", data=form)).text
     assert "This also removes 1 app_knowledge" in page
     assert await versions() == []
-    done = await client.post("/tools/delete", data=form | {"_confirm": "yes"})
+    done = await client.post("/tools/delete", data=hidden(page))
     assert done.url.path == "/deleted/app" and "App" in done.text
     app_id = str(row.app_id)
     back = await client.post(
@@ -130,6 +137,8 @@ async def test_delete_confirms_then_restores(screen):
     assert back.url.path == f"/records/app/{app_id}"
     assert (await reload(row)).content == "old text"
     assert [entry[0] for entry in await log()] == ["delete", "restore"]
+    rows, _ = await store.list_records(audit.RECORD)
+    assert (rows[1].before["id"], rows[1].before["name"]) == (app_id, "App")
 
 
 async def test_delete_in_use_offers_no_confirm(screen):
@@ -193,3 +202,18 @@ async def test_erase_confirms_and_leaves_an_empty_log_entry(screen, deleted_firs
 async def test_log_cannot_be_changed(screen, path):
     _, client = screen("infra")
     assert (await client.get(path)).status_code == 404
+
+
+async def test_restore_offers_a_way_past_a_retired_address(screen, monkeypatch):
+    brain, client = screen("code")
+    row = await SAMPLES["code", "lesson"].make()
+    records = service(brain)
+    await records.update("lesson", row.id, {"content": "ran on 203.0.113.9"})
+    await records.delete("lesson", row.id)
+    book = AddressBook(current={}, retired={"203.0.113.9": "prod-x"})
+    monkeypatch.setattr(address_guard, "_cache", (float("inf"), book))
+    form = {"record_type": "lesson", "id": str(row.id), "_from": "record"}
+    page = await client.post("/tools/restore", data=form)
+    assert "Restore anyway" in page.text
+    done = await client.post("/tools/restore", data=hidden(page.text))
+    assert done.url.path == f"/records/lesson/{row.id}"
