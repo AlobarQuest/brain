@@ -3,11 +3,6 @@
   "routes": [
    "GET /api/health",
    "GET /api/second-key",
-   "GET /api/browse/apps",
-   "GET /api/browse/app",
-   "GET /api/browse/repositories",
-   "GET /api/browse/repository",
-   "GET /api/browse/knowledge",
    "GET /api/proposed",
    "GET /api/apps/resolve",
    "GET /api/apps/default-branch-landing"

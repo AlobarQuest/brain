@@ -98,8 +98,6 @@ def create_app(brain: BrainModule | None = None) -> FastAPI:
             brain.capabilities.read_paths,
             second_key=second_key,
             second_key_use=second_key_use,
-            browse_key=settings.browse_key,
-            browse_paths=brain.capabilities.browse_paths,
         )
     )
 

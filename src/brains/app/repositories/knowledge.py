@@ -238,13 +238,11 @@ class KnowledgeRepository:
         active_only: bool = True,
         include_proposed: bool = False,
         min_authority: str | None = None,
-        statuses: tuple[str, ...] | None = None,
     ) -> list[dict]:
         """List knowledge chunks. active_only (default True) filters is_active; the governance
         status filter (default approved-only) is applied in addition — pass include_proposed=True
         to also include proposed chunks, and min_authority to filter to authority >= the given
-        rank. An explicit statuses tuple is used only by the inventory browser;
-        the ordinary MCP default remains approved-only."""
+        rank."""
         stmt = (
             select(
                 AppKnowledge.id,
@@ -268,8 +266,7 @@ class KnowledgeRepository:
             stmt = stmt.where(AppKnowledge.is_active == True)  # noqa: E712
         if knowledge_type:
             stmt = stmt.where(AppKnowledge.knowledge_type == knowledge_type)
-        allowed = _allowed_statuses(include_proposed) if statuses is None else statuses
-        stmt = stmt.where(AppKnowledge.status.in_(allowed))
+        stmt = stmt.where(AppKnowledge.status.in_(_allowed_statuses(include_proposed)))
         if min_authority:
             stmt = stmt.where(AppKnowledge.authority.in_(_allowed_authorities(min_authority)))
 

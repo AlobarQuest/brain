@@ -27,7 +27,6 @@ _BRAIN_ENV_VARS = [
     "INFRA_BRAIN_URL",
     "PORT",
     "ADMIN_PORT",
-    "BROWSE_KEY",
 ]
 
 

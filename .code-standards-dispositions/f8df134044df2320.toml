@@ -1,0 +1,14 @@
+path = "tests/core/test_config.py"
+pattern = "RH-1"
+kind = "test-removed"
+detail = "2 test(s) removed: test_browse_key_must_be_independent, test_browse_key_optional_and_validated"
+evidence = [
+    "test_browse_key_must_be_independent\ndef (other):\nvalues = {**BASE, other: \"f\" * 64, \"browse_key\": \"f\" * 64}\nwith pytest.raises(ValueError, match=\"browse_key must differ\"):\nSettings(**values)",
+    "test_browse_key_optional_and_validated\ndef ():\nassert Settings(**BASE).browse_key is None\nassert Settings(**BASE, browse_key=\"e\" * 64).browse_key == \"e\" * 64\nwith pytest.raises(ValueError, match=\"must…",
+]
+covers = [
+    "0ed3514cbc21e062",
+    "e73a4ab86ad6bf58",
+]
+reason = "Both tests check the browse_key setting, which this change deletes from src/core/config.py. The matching checks for mcp_access_key_second, contributor_key, and read_key are unchanged in the same file."
+recorded = "2026-12-25T18:58:03+00:00"

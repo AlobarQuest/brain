@@ -45,19 +45,3 @@ def test_contributor_key_equal_to_mcp_access_key_rejected():
 def test_contributor_key_different_from_mcp_access_key_accepted():
     s = Settings(**{**BASE, "mcp_access_key": "a" * 64, "contributor_key": "b" * 64})
     assert s.contributor_key == "b" * 64
-
-
-@pytest.mark.parametrize(
-    "other", ["mcp_access_key", "mcp_access_key_second", "contributor_key", "read_key"]
-)
-def test_browse_key_must_be_independent(other):
-    values = {**BASE, other: "f" * 64, "browse_key": "f" * 64}
-    with pytest.raises(ValueError, match="browse_key must differ"):
-        Settings(**values)
-
-
-def test_browse_key_optional_and_validated():
-    assert Settings(**BASE).browse_key is None
-    assert Settings(**BASE, browse_key="e" * 64).browse_key == "e" * 64
-    with pytest.raises(ValueError, match="must be 64 lowercase hex chars"):
-        Settings(**BASE, browse_key="invalid")

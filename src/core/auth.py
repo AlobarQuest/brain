@@ -46,8 +46,6 @@ def make_auth_middleware(
     read_paths: tuple[str, ...] = (),
     second_key: str | None = None,
     second_key_use: SecondKeyUse | None = None,
-    browse_key: str | None = None,
-    browse_paths: tuple[str, ...] = (),
 ) -> type[BaseHTTPMiddleware]:
     """Return a configured auth-middleware class ready for ``app.add_middleware()``.
 
@@ -79,23 +77,11 @@ def make_auth_middleware(
                     ``second_key`` except those to ``/api/second-key``, which is how
                     the key's use is asked about and must not count as use.
 
-        browse_key: Optional independent, header-only GET credential for browse_paths.
-        browse_paths: Exact paths the browse credential can read. No MCP or writes.
-
     Returns:
         A ``BaseHTTPMiddleware`` subclass (not an instance) so that
         ``app.add_middleware(<class>)`` works without extra arguments.
     """
     valid_keys = tuple(k for k in (access_key, contributor_key, second_key) if k)
-
-    def _browse_allowed(request: Request, header: str | None) -> bool:
-        return bool(
-            browse_key
-            and header
-            and request.method == "GET"
-            and request.url.path in browse_paths
-            and _matches(header, browse_key)
-        )
 
     class BrainKeyMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next: Callable) -> Response:
@@ -107,12 +93,7 @@ def make_auth_middleware(
             if any(path.startswith(p) for p in prefixes):
                 return await call_next(request)
 
-            # Unlike legacy keys, a browse key is accepted only in the header.
-            header = request.headers.get("x-brain-key")
-            if _browse_allowed(request, header):
-                return await call_next(request)
-
-            provided = header or request.query_params.get("key")
+            provided = request.headers.get("x-brain-key") or request.query_params.get("key")
             if provided:
                 if any(_matches(provided, k) for k in valid_keys):
                     contributor = contributor_key and _matches(provided, contributor_key)
