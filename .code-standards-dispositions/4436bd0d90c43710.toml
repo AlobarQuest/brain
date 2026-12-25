@@ -10,3 +10,9 @@ covers = [
 ]
 reason = "The test ran seed() against a SQLite stand-in without the 'seeded' table that seed() now reads and writes with a Postgres upsert. tests/pg/test_seeding.py runs the real seed() on Postgres: test_starter_records_land_approved checks status, authority, proposed_by, reviewed_by, and reviewed_at for rules, and test_starter_rules_show_in_a_normal_read checks that get_rules returns both meta-discipline rules. The old check that Road has no governance columns tested the model, which this diff doesn't change."
 recorded = "2026-12-25T18:00:50+00:00"
+
+[review]
+verdict = "accept"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "Read the removed test and tests/pg/test_seeding.py, and ran them. Rule governance fields are checked by test_starter_records_land_approved[code], and get_rules returning 2 meta-discipline rules by test_starter_rules_show_in_a_normal_read. Non-empty roads still hold: test_deleted_road_stays_gone needs an unused road, and rules have an FK to roads. Road status is enforced by roads_status_check in migration 0001. The no-authority check tested the Road model, which this diff does not change."
+recorded = "2026-12-25T18:05:00+00:00"

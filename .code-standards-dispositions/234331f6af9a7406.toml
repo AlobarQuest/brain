@@ -16,3 +16,9 @@ covers = [
 ]
 reason = "The approved design removes the delete_permanently tool and RecordType.delete that these four tests covered. Replacements: test_public_tools_exclude_the_admin_only_erase (same assertion for the erase tool); test_every_form_renders, plus tests/pg/test_record_tools.py::test_round_trip_over_http, which deletes a record of every type in every brain; and tests/pg/test_admin_records.py::test_delete_confirms_then_restores and test_erase_confirms_and_leaves_an_empty_log_entry for the confirm step. The refusal for governed types is gone on purpose: every type can be deleted and restored."
 recorded = "2026-12-25T18:00:52+00:00"
+
+[review]
+verdict = "reject"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "Confirmed: erase is absent from public tools, forms render, delete exists and round-trips for every registered type, confirm steps are covered, and the governed-type refusal is gone by design. Not covered: the old test asserted that the admin log keeps a copy of the record a screen delete removed (entry before). admin_log still keeps it (design: admin_log keeps its copies), but no test checks it for delete: in a scratch copy where delete logged before=None, all 896 tests passed. Fix: assert the before copy of the delete entry in tests/pg/test_admin_records.py::test_delete_confirms_then_restores."
+recorded = "2026-12-25T18:05:03+00:00"

@@ -10,3 +10,9 @@ covers = [
 ]
 reason = "The approved design (docs/superpowers/specs/2026-12-25-uniform-record-tools-design.md) gives Open Brain approve and reject for proposed changes, so the asserted absence is no longer true. EXPECTED_TOOLS in the same file still pins the exact tool set, which has no deprecate, and tests/pg/test_record_tools.py::test_open_decides_changes_but_not_thoughts checks that approve and reject can't decide a thought."
 recorded = "2026-12-25T18:00:51+00:00"
+
+[review]
+verdict = "reject"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "The reason says test_open_decides_changes_but_not_thoughts checks that approve AND reject cannot decide a thought. It only calls approve. The behavior that reject cannot deprecate an Open Brain thought is untested: in a scratch copy where reject deprecated a thought, all 896 tests passed. Deprecate is still pinned absent by EXPECTED_TOOLS. Fix: call reject on a thought in that test and assert unknown_record_type."
+recorded = "2026-12-25T18:05:02+00:00"

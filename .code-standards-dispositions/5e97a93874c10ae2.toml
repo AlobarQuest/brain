@@ -12,3 +12,9 @@ covers = [
 ]
 reason = "Open Brain now serves /api/proposed, because it can hold proposed changes (approved design), so test_open_brain_has_no_route is no longer true, and test_each_brain_registers_route covers open instead. test_proposed_sources_match_governed_records was renamed test_proposed_sources_are_the_governed_records_and_changes: same exact-set assertion, plus the change type, and it now covers open too."
 recorded = "2026-12-25T18:00:52+00:00"
+
+[review]
+verdict = "reject"
+by = "independent reviewer (claude-sonnet-5-6, fresh context)"
+reason = "test_open_brain_has_no_route is correctly obsolete (design: Open Brain gains /api/proposed; test_each_brain_registers_route covers open). But the second test is not the same assertion. The old one compared proposed sources with what register() passes to register_governance_tools. The new one compares them with governed_models(records), which is what proposed_sources itself computes, so it no longer checks that listed types can be approved. They differ for open: /api/proposed lists type thought, while approve on a thought returns unknown_record_type (probed with a thought left at the server-default status proposed). Fix: compare with the captured registration plus change, and drop thought from Open Brain sources."
+recorded = "2026-12-25T18:05:03+00:00"
