@@ -140,3 +140,27 @@ async def pg_brain(pg_server, pg_template, monkeypatch):
 
         await get_engine().dispose()
         _run_sql(pg_server, *(f'DROP DATABASE "{name}" WITH (FORCE)' for name in created))
+
+
+@pytest.fixture(autouse=True)
+def fake_openrouter(monkeypatch):
+    """Embeddings and metadata without the network. Set ``fake["error"]`` to make it fail."""
+    from src.brains.app.tools import knowledge
+    from src.brains.open.tools import thoughts
+
+    fake: dict = {"error": None}
+
+    class Client:
+        async def embed(self, _text: str) -> list[float]:
+            if fake["error"]:
+                raise fake["error"]
+            return [0.5] * 1536
+
+    async def metadata(_text: str) -> dict:
+        return {"topics": ["new"], "type": "idea"}
+
+    monkeypatch.setattr(knowledge, "embed", Client().embed)
+    monkeypatch.setattr(knowledge, "extract_metadata", metadata)
+    monkeypatch.setattr(thoughts, "get_embeddings_client", lambda _settings: Client())
+    monkeypatch.setattr(thoughts, "_extract_metadata", metadata)
+    return fake

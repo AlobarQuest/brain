@@ -7,10 +7,15 @@ from datetime import date
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 
+from src.core.address_guard import AddressBook
 from src.core.db import get_session_factory
+from src.core.history import RecordHistory
+from src.core.record_service import RecordService
 
 VECTOR = [0.25] * 1536
+NEW_VECTOR = [0.5] * 1536  # what the fake embedding client returns
 GOVERNED = {"status": "approved", "authority": "informational", "applicability": {}}
 
 
@@ -25,6 +30,23 @@ async def save(row: Any) -> Any:
         session.add(row)
         await session.commit()
     return row
+
+
+def service(brain, book: AddressBook | None = None) -> RecordService:
+    async def address_book() -> AddressBook | None:
+        return book
+
+    return RecordService(brain.records, address_book)
+
+
+async def versions() -> list[RecordHistory]:
+    async with get_session_factory()() as session:
+        return list(await session.scalars(sa.select(RecordHistory).order_by(RecordHistory.id)))
+
+
+async def reload(row):
+    async with get_session_factory()() as session:
+        return await session.get_one(type(row), row.id)
 
 
 async def road(slug: str = "road-a"):

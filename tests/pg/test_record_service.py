@@ -5,16 +5,12 @@ import importlib
 from datetime import date
 
 import pytest
-import sqlalchemy as sa
 
 from src.core.address_guard import AddressBook
-from src.core.db import get_session_factory
-from src.core.history import RecordHistory
-from src.core.record_service import RecordService
 from src.core.record_store import as_dict, columns
 from tests.pg import samples
 from tests.pg.conftest import BRAINS
-from tests.pg.samples import EVERY_TYPE, SAMPLES
+from tests.pg.samples import EVERY_TYPE, NEW_VECTOR, SAMPLES, reload, service, versions
 
 
 def test_every_registered_type_has_a_sample():
@@ -22,50 +18,6 @@ def test_every_registered_type_has_a_sample():
         (b, t) for b in BRAINS for t in importlib.import_module(f"src.brains.{b}").records
     }
     assert set(SAMPLES) == registered
-
-
-NEW_VECTOR = [0.5] * 1536
-
-
-@pytest.fixture(autouse=True)
-def fake_openrouter(monkeypatch):
-    """Embeddings and metadata without the network. Set ``fake["error"]`` to make it fail."""
-    from src.brains.app.tools import knowledge
-    from src.brains.open.tools import thoughts
-
-    fake: dict = {"error": None}
-
-    class Client:
-        async def embed(self, _text: str) -> list[float]:
-            if fake["error"]:
-                raise fake["error"]
-            return NEW_VECTOR
-
-    async def metadata(_text: str) -> dict:
-        return {"topics": ["new"], "type": "idea"}
-
-    monkeypatch.setattr(knowledge, "embed", Client().embed)
-    monkeypatch.setattr(knowledge, "extract_metadata", metadata)
-    monkeypatch.setattr(thoughts, "get_embeddings_client", lambda _settings: Client())
-    monkeypatch.setattr(thoughts, "_extract_metadata", metadata)
-    return fake
-
-
-def service(brain, book: AddressBook | None = None) -> RecordService:
-    async def address_book() -> AddressBook | None:
-        return book
-
-    return RecordService(brain.records, address_book)
-
-
-async def versions() -> list[RecordHistory]:
-    async with get_session_factory()() as session:
-        return list(await session.scalars(sa.select(RecordHistory).order_by(RecordHistory.id)))
-
-
-async def reload(row):
-    async with get_session_factory()() as session:
-        return await session.get_one(type(row), row.id)
 
 
 @EVERY_TYPE
