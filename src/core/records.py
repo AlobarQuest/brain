@@ -7,11 +7,28 @@ appears in each of them with no further code.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.governance import GovernanceMixin
+
+# Builds values that need the network, such as an embedding, from the changed fields. Runs
+# before the transaction, so no connection is held while it waits.
+Enrich = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
+# Checks a type's own rules inside the transaction, and returns every column to set. It gets
+# the locked row as it stands and the changed fields, and raises RecordError to refuse.
+Prepare = Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[dict[str, Any]]]
+
+
+class RecordError(Exception):
+    """A write that is refused. ``payload`` is what the caller gets back."""
+
+    def __init__(self, error: str, **details: Any) -> None:
+        super().__init__(error)
+        self.payload = {"error": error, **details}
 
 
 @dataclass(frozen=True)
@@ -22,6 +39,12 @@ class RecordType:
     # "deprecate" keeps the row and hides it from agents. "permanent" removes the row, for a
     # brain whose reads ignore status. None: the admin screen offers no delete.
     delete: Literal["deprecate", "permanent"] | None = None
+    key: str = "id"  # the column people know the record by; a call may use it as the id
+    editable: tuple[str, ...] = ()  # what an update can set, by attribute name
+    derived: tuple[str, ...] = ()  # what enrich and prepare fill in from the editable ones
+    enrich: Enrich | None = None
+    prepare: Prepare | None = None
+    guard_addresses: bool = True  # refuse a retired host address in an update
 
 
 @dataclass(frozen=True)

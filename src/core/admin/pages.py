@@ -12,9 +12,9 @@ from fastmcp.tools.base import Tool
 
 from src.core.admin.forms import Field
 from src.core.admin.markup import Markup, html
-from src.core.admin.store import as_dict
 from src.core.admin.tools import DELETE_TOOL, Affected, Outcome, is_write
 from src.core.governance import ACK_REQUIRED_KINDS, STATUS_PROPOSED
+from src.core.record_store import as_dict
 from src.core.records import RecordType
 
 _STYLE = Markup("""

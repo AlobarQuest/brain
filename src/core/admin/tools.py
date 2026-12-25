@@ -9,7 +9,8 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import FastMCPError
 from fastmcp.tools.base import Tool
 
-from src.core.admin import audit, store
+from src.core import record_store as store
+from src.core.admin import audit
 from src.core.db import get_session_factory
 from src.core.governance import acting_as_approver, coerce_record_id, require_approver
 from src.core.history import ACTOR_ADMIN, acting_as

@@ -10,7 +10,8 @@ import sqlalchemy as sa
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 import src.core.governance as governance
-from src.core.admin import audit, forms, store
+from src.core import record_store as store
+from src.core.admin import audit, forms
 from src.core.admin.app import create_admin_app, router
 from src.core.admin.markup import Markup, html
 from src.core.admin.tools import DELETE_TOOL, ToolRunner, is_write
@@ -189,7 +190,7 @@ async def test_every_write_tool_declares_a_known_record_type(brain_type):
         if target.record_type is None:
             assert "record_type" in properties
         else:
-            assert target.key in store._columns(runner.records[target.record_type].model)
+            assert target.key in store.columns(runner.records[target.record_type].model)
         if target.only_if:
             assert target.only_if in properties
         # A mistyped arg would make a removal skip its confirm step.

@@ -1,5 +1,5 @@
 from src.brains.open.models import Thought
-from src.brains.open.tools.thoughts import register_thought_tools
+from src.brains.open.tools.thoughts import enrich_thought, register_thought_tools
 from src.core.records import RecordType, ToolTarget
 from src.core.registry import Capabilities
 
@@ -12,6 +12,9 @@ records = {
         lambda r: (r.content.strip().splitlines() or [""])[0],
         lambda r: r.content,
         delete="permanent",
+        editable=("content",),
+        derived=("embedding", "metadata_"),
+        enrich=enrich_thought,
     )
 }
 tool_targets = {"capture_thought": ToolTarget("thought")}

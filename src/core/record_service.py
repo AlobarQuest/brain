@@ -1,0 +1,268 @@
+"""Find and change any registered record, the same way in every brain.
+
+Every method returns what the caller gets back. A refused write returns ``{"error": ...}`` and
+changes nothing. Old versions are kept by the database (see ``src.core.history``).
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import re
+from collections.abc import Awaitable, Callable, Iterator
+from datetime import UTC, datetime
+from typing import Annotated, Any, get_args, get_type_hints
+
+import sqlalchemy as sa
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError, create_model
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core import record_store as store
+from src.core.address_guard import AddressBook, AddressHits, hint_only, refusal, scan
+from src.core.db import get_session_factory
+from src.core.governance import find_conflicts
+from src.core.history import RecordHistory, caller
+from src.core.records import RecordError, RecordType
+
+logger = logging.getLogger(__name__)
+
+AddressBookSource = Callable[[], Awaitable[AddressBook | None]]
+RecordId = int | str
+
+MAX_FOUND = 100
+_SUMMARY_MAX = 300
+_REQUIRED_TEXT = Annotated[str, StringConstraints(pattern=r"\S")]
+
+# Postgres SQLSTATE codes
+_FOREIGN_KEY, _UNIQUE, _CHECK = "23503", "23505", "23514"
+
+
+@functools.cache
+def edit_model(record: RecordType) -> type[BaseModel]:
+    """What an update of this type accepts: each editable field, with its column's type."""
+    hints = get_type_hints(record.model)
+    columns = sa.inspect(record.model).columns
+    fields: dict[str, Any] = {}
+    for name in record.editable:
+        (python_type,) = get_args(hints[name])
+        required_text = python_type is str and not columns[name].nullable
+        fields[name] = (_REQUIRED_TEXT if required_text else python_type, None)
+    return create_model(
+        f"{record.model.__name__}Edit", __config__=ConfigDict(extra="forbid"), **fields
+    )
+
+
+def _checked(record: RecordType, fields: dict[str, Any]) -> dict[str, Any]:
+    if not fields:
+        raise RecordError("no_fields", editable=list(record.editable))
+    try:
+        return edit_model(record).model_validate(fields).model_dump(exclude_unset=True)
+    except ValidationError as exc:
+        problems = {".".join(map(str, e["loc"])): e["msg"] for e in exc.errors()}
+        raise RecordError(
+            "invalid_fields", fields=problems, editable=list(record.editable)
+        ) from exc
+
+
+async def _enriched(record: RecordType, changed: dict[str, Any]) -> dict[str, Any]:
+    if record.enrich is None:
+        return {}
+    try:
+        return await record.enrich(changed)
+    except RecordError:
+        raise
+    except Exception as exc:
+        logger.exception("could not build the search data for a changed record")
+        raise RecordError("embedding_failed", hint="nothing was changed; try again") from exc
+
+
+def _texts(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from _texts(item)
+
+
+def _reported[**P](method: Callable[P, Awaitable[dict]]) -> Callable[P, Awaitable[dict]]:
+    @functools.wraps(method)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> dict:
+        try:
+            return await method(*args, **kwargs)
+        except RecordError as exc:
+            return exc.payload
+
+    return wrapper
+
+
+async def _explain(exc: IntegrityError, model: type, row_id: Any, values: dict[str, Any]) -> None:
+    """Raise the RecordError that says which value the database refused, or return."""
+    refused = getattr(exc.orig, "__cause__", None)  # asyncpg's own error, with the detail
+    code = getattr(refused, "sqlstate", None)
+    detail = getattr(refused, "detail", None) or ""
+    named = re.match(r"Key \((.+?)\)=", detail)
+    fields = [c.strip() for c in named[1].split(",")] if named else []
+    if code == _UNIQUE:
+        other = await _holder(model, row_id, {c: values[c] for c in fields if c in values})
+        raise RecordError("duplicate", fields=fields, id=_plain_id(other)) from exc
+    if code == _FOREIGN_KEY:
+        in_use = "still referenced" in detail
+        raise RecordError("in_use" if in_use else "unknown_reference", fields=fields) from exc
+    if code == _CHECK:
+        constraint = getattr(refused, "constraint_name", None)
+        raise RecordError("invalid_value", constraint=constraint) from exc
+
+
+async def _holder(model: type, row_id: Any, values: dict[str, Any]) -> Any | None:
+    """The id of the other row that holds ``values``."""
+    if not values:
+        return None
+    table = sa.inspect(model).local_table
+    same = [table.c[name] == value for name, value in values.items()]
+    async with get_session_factory()() as session:
+        return await session.scalar(sa.select(table.c.id).where(*same, table.c.id != row_id))
+
+
+def _plain_id(value: Any) -> RecordId | None:
+    return value if value is None or isinstance(value, int) else str(value)
+
+
+class RecordService:
+    def __init__(self, records: dict[str, RecordType], address_book: AddressBookSource) -> None:
+        self.records = records
+        self._address_book = address_book
+
+    def record_type(self, name: str) -> RecordType:
+        if name not in self.records:
+            raise RecordError("unknown_record_type", allowed=list(self.records))
+        return self.records[name]
+
+    async def resolve(
+        self, session: AsyncSession, record_type: str, id: RecordId, *, lock: bool = False
+    ) -> Any:
+        """The row a caller named by its id or its natural key. Raises ``not_found``."""
+        record = self.record_type(record_type)
+        model = record.model
+        row = None
+        if record.key != "id":
+            stmt = sa.select(model).where(getattr(model, record.key) == str(id))
+            row = await session.scalar(stmt.with_for_update() if lock else stmt)
+        if row is None and (key := store.usable_id(model, id)) is not None:
+            row = await session.get(model, key, with_for_update=lock or None)
+        if row is None:
+            raise RecordError("not_found", record_type=record_type, id=id)
+        return row
+
+    @_reported
+    async def find(self, record_type: str, text: str = "", limit: int = 20) -> dict:
+        record = self.record_type(record_type)
+        rows, _ = await store.list_records(
+            record, query=text, page_size=max(1, min(limit, MAX_FOUND))
+        )
+        return {"records": [self._entry(record, row) for row in rows]}
+
+    def _entry(self, record: RecordType, row: Any) -> dict:
+        entry = {"id": _plain_id(row.id), "title": record.title(row)}
+        if record.key != "id":
+            entry[record.key] = getattr(row, record.key)
+        if store.has_status(record):
+            entry["status"] = row.status
+        return entry | {"summary": (record.summary(row) or "")[:_SUMMARY_MAX]}
+
+    async def _guard(
+        self, record: RecordType, values: dict[str, Any], allow_retired: bool
+    ) -> AddressHits:
+        if not record.guard_addresses:
+            return AddressHits((), ())
+        hits = scan(_texts(values), await self._address_book())
+        if hits.any_retired and not allow_retired:
+            raise RecordError(**refusal(hits))
+        return hits
+
+    @_reported
+    async def update(
+        self,
+        record_type: str,
+        id: RecordId,
+        fields: dict[str, Any],
+        *,
+        allow_retired: bool = False,
+    ) -> dict:
+        record = self.record_type(record_type)
+        wanted = _checked(record, fields)
+        async with get_session_factory()() as session:
+            row = await self.resolve(session, record_type, id)
+        changed = {k: v for k, v in wanted.items() if getattr(row, k) != v}
+        if not changed:
+            return {"updated": False, "record_type": record_type, "id": _plain_id(row.id)}
+        hits = await self._guard(record, changed, allow_retired)
+        enriched = await _enriched(record, changed)
+        async with get_session_factory()() as session:
+            row = await self.resolve(session, record_type, _plain_id(row.id) or id, lock=True)
+            values = changed | enriched
+            if record.prepare:
+                values |= await record.prepare(session, row, changed)
+            changed = {k: values[k] for k in changed if getattr(row, k) != values[k]}
+            if not changed:  # another caller got there first, or prepare undid it
+                return {"updated": False, "record_type": record_type, "id": _plain_id(row.id)}
+            await self._refuse_duplicate_check(session, record, row, changed)
+            await self._write(session, record, row, values)
+            version = await self._latest_version(session, record_type, row.id)
+            await session.commit()
+        return {
+            "updated": True,
+            "record_type": record_type,
+            "id": _plain_id(row.id),
+            "changed": list(changed),
+            "replaced_version": version,
+            **hint_only(hits),
+        }
+
+    async def _write(
+        self, session: AsyncSession, record: RecordType, row: Any, values: dict[str, Any]
+    ) -> None:
+        """Set the columns, with the bookkeeping the type's own tools would do."""
+        if applicability := getattr(row, "applicability", None):
+            values = values | {
+                "applicability": applicability
+                | {k: v for k, v in values.items() if k in applicability}
+            }
+        columns = sa.inspect(record.model).columns
+        if "updated_at" in columns:
+            values = values | {"updated_at": datetime.now(UTC)}
+        if "updated_by" in columns:
+            values = values | {"updated_by": caller.get()}
+        for name, value in values.items():
+            setattr(row, name, value)
+        row_id = row.id
+        now = {c.name: getattr(row, k) for k, c in store.columns(record.model).items()}
+        try:
+            await session.flush()
+        except IntegrityError as exc:
+            await session.rollback()
+            await _explain(exc, record.model, row_id, now)
+            raise
+
+    async def _refuse_duplicate_check(
+        self, session: AsyncSession, record: RecordType, row: Any, changed: dict[str, Any]
+    ) -> None:
+        if not changed.get("check"):
+            return
+        flag = await find_conflicts(
+            session,
+            record.model,
+            candidate_check=changed["check"],
+            overlap_key_fields=(),
+            candidate={},
+            exclude_id=row.id,
+        )
+        if flag:
+            raise RecordError("duplicate", fields=["check"], note=flag.note)
+
+    async def _latest_version(self, session: AsyncSession, record_type: str, id: Any) -> int:
+        """The newest saved version of a record, or 0 when it has never changed."""
+        newest = sa.select(sa.func.max(RecordHistory.id)).where(
+            RecordHistory.record_type == record_type, RecordHistory.record_id == str(id)
+        )
+        return await session.scalar(newest) or 0

@@ -12,7 +12,8 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastmcp.tools.base import Tool
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from src.core.admin import audit, forms, pages, store
+from src.core import record_store as store
+from src.core.admin import audit, forms, pages
 from src.core.admin.markup import Markup
 from src.core.admin.tools import ToolRunner
 from src.core.config import get_settings

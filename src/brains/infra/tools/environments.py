@@ -3,11 +3,13 @@ import logging
 from datetime import date
 
 from fastmcp import FastMCP
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.brains.infra.models import Environment
-from src.brains.infra.repositories.environments import EnvironmentRepository
+from src.brains.infra.repositories.environments import EnvironmentRepository, previous_after
 from src.core.db import get_session_factory
 from src.core.governance import require_approver
+from src.core.records import RecordError
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +110,18 @@ def _invalid_previous(previous: list | None) -> dict | None:
         if _parse_date(entry.get("until")) is None:
             return {"error": "invalid_date", "field": "previous.until"}
     return None
+
+
+async def prepare_environment(_session: AsyncSession, row: Environment, changed: dict) -> dict:
+    """The checks and the host rotation that ``set_environment`` does."""
+    addresses = changed.get("addresses", row.addresses)
+    if (bad := _invalid_addresses(addresses)) is not None:
+        raise RecordError(**bad)
+    if "previous" in changed:
+        if (bad := _invalid_previous(changed["previous"])) is not None:
+            raise RecordError(**bad)
+        return {}
+    return {"previous": previous_after(row, addresses, date.today())}
 
 
 def register_environment_tools(mcp: FastMCP) -> None:

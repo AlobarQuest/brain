@@ -32,10 +32,56 @@ from src.core.registry import Capabilities
 capabilities = Capabilities(embeddings=False, auth_exact=("/api/health",), auth_prefixes=())
 
 records = {
-    "rule": RecordType(Rule, lambda r: r.rule, lambda r: r.reason, delete="deprecate"),
-    "lesson": RecordType(Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
-    "exemplar": RecordType(Exemplar, lambda r: r.label, lambda r: r.note, delete="deprecate"),
-    "road": RecordType(Road, lambda r: r.name, lambda r: r.summary),
+    "rule": RecordType(
+        Rule,
+        lambda r: r.rule,
+        lambda r: r.reason,
+        delete="deprecate",
+        editable=(
+            "road_slug",
+            "category",
+            "severity",
+            "rule",
+            "reason",
+            "source",
+            "check",
+            "good_example",
+            "bad_example",
+        ),
+    ),
+    "lesson": RecordType(
+        Lesson,
+        lambda r: r.title,
+        lambda r: r.content,
+        delete="deprecate",
+        editable=("road_slug", "title", "content", "tags", "source_app"),
+    ),
+    "exemplar": RecordType(
+        Exemplar,
+        lambda r: r.label,
+        lambda r: r.note,
+        delete="deprecate",
+        editable=("road_slug", "label", "location", "note"),
+    ),
+    "road": RecordType(
+        Road,
+        lambda r: r.name,
+        lambda r: r.summary,
+        key="slug",
+        editable=(
+            "slug",
+            "name",
+            "category",
+            "status",
+            "summary",
+            "decided_approach",
+            "home",
+            "owner_standard",
+            "adr_ref",
+            "last_validated_at",
+            "validation_note",
+        ),
+    ),
 }
 tool_targets = {
     "add_road": ToolTarget("road", arg="slug", key="slug"),

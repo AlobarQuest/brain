@@ -3,6 +3,7 @@ import logging
 import uuid
 
 from fastmcp import FastMCP
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.brains.app.models import AppKnowledge
 from src.brains.app.repositories.apps import AppRepository
@@ -20,6 +21,7 @@ from src.core.governance import (
     proposed_defaults,
     require_approver,
 )
+from src.core.records import RecordError
 
 logger = logging.getLogger("app_brain.tools")
 
@@ -30,6 +32,30 @@ APP_STATUSES = ["active", "archived", "in-progress", "paused"]
 
 # Hold references to scheduled background tasks so they aren't garbage-collected mid-run.
 _background_tasks: set = set()
+
+
+async def enrich_knowledge(changed: dict) -> dict:
+    """The embedding, metadata, and hash of a chunk's new text."""
+    if "content" not in changed:
+        return {}
+    content = changed["content"]
+    embedding, metadata = await asyncio.gather(embed(content), extract_metadata(content))
+    return {
+        "embedding": embedding,
+        "metadata_": metadata,
+        "content_hash": compute_content_hash(content),
+    }
+
+
+async def prepare_knowledge(session: AsyncSession, row: AppKnowledge, changed: dict) -> dict:
+    kind = changed.get("knowledge_type", row.knowledge_type)
+    if kind not in KNOWLEDGE_TYPES:
+        raise RecordError("invalid_value", fields=["knowledge_type"], allowed=list(KNOWLEDGE_TYPES))
+    content_hash = compute_content_hash(changed.get("content", row.content))
+    same = await KnowledgeRepository(session).find_duplicate(row.app_slug, kind, content_hash)
+    if same is not None and same.id != row.id:
+        raise RecordError("duplicate", fields=["content"], id=str(same.id))
+    return {}
 
 
 def register_knowledge_tools(mcp: FastMCP) -> None:

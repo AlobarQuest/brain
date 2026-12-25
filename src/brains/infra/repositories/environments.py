@@ -15,6 +15,16 @@ def _moved(old: dict, new: dict) -> bool:
     return any(old.get(k) and old.get(k) != new.get(k) for k in _MATCH_KEYS)
 
 
+def previous_after(env: Environment, addresses: dict, today: date) -> list[dict]:
+    """``env.previous``, with the current host added when ``addresses`` moves off it."""
+    if not _moved(env.addresses, addresses):
+        return env.previous
+    return [
+        *env.previous,
+        {"addresses": env.addresses, "provider": env.provider, "until": today.isoformat()},
+    ]
+
+
 class EnvironmentRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -44,21 +54,10 @@ class EnvironmentRepository:
             await self.session.flush()
             return env, False
 
-        rotated = False
-        if previous is not None:
-            new_previous = previous
-        elif _moved(env.addresses, fields["addresses"]):
-            rotated = True
-            new_previous = [
-                *env.previous,
-                {
-                    "addresses": env.addresses,
-                    "provider": env.provider,
-                    "until": today.isoformat(),
-                },
-            ]
-        else:
-            new_previous = env.previous
+        rotated = previous is None and _moved(env.addresses, fields["addresses"])
+        new_previous = (
+            previous if previous is not None else previous_after(env, fields["addresses"], today)
+        )
         for key, value in fields.items():
             setattr(env, key, value)
         env.previous = new_previous

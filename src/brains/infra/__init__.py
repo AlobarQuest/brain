@@ -8,7 +8,10 @@ from src.brains.infra.repositories.environments import EnvironmentRepository
 from src.brains.infra.repositories.rules import RuleRepository
 from src.brains.infra.services.proposals import propose_lesson, propose_rule
 from src.brains.infra.tools.combos import register_combo_tools
-from src.brains.infra.tools.environments import register_environment_tools
+from src.brains.infra.tools.environments import (
+    prepare_environment,
+    register_environment_tools,
+)
 from src.brains.infra.tools.lessons import register_lesson_tools
 from src.brains.infra.tools.rules import register_rule_tools
 from src.brains.infra.tools.versions import register_version_tools
@@ -24,11 +27,52 @@ capabilities = Capabilities(
 )
 
 records = {
-    "rule": RecordType(Rule, lambda r: r.rule, lambda r: r.reason, delete="deprecate"),
-    "lesson": RecordType(Lesson, lambda r: r.title, lambda r: r.content, delete="deprecate"),
-    "combo": RecordType(Combo, lambda r: r.name, lambda r: r.description, delete="deprecate"),
-    "version": RecordType(Version, lambda r: f"{r.package} {r.canonical}", lambda r: r.reason),
-    "environment": RecordType(Environment, lambda r: r.role, lambda r: r.description),
+    "rule": RecordType(
+        Rule,
+        lambda r: r.rule,
+        lambda r: r.reason,
+        delete="deprecate",
+        editable=("severity", "category", "rule", "reason", "source_app", "check"),
+    ),
+    "lesson": RecordType(
+        Lesson,
+        lambda r: r.title,
+        lambda r: r.content,
+        delete="deprecate",
+        editable=("title", "content", "app", "tags", "severity"),
+    ),
+    "combo": RecordType(
+        Combo,
+        lambda r: r.name,
+        lambda r: r.description,
+        delete="deprecate",
+        key="name",
+        editable=("name", "description", "packages", "ecosystem", "flavor", "confirmed_in"),
+    ),
+    "version": RecordType(
+        Version,
+        lambda r: f"{r.package} {r.canonical}",
+        lambda r: r.reason,
+        key="package",
+        editable=(
+            "package",
+            "canonical",
+            "min_allowed",
+            "blocked_above",
+            "reason",
+            "confirmed_in",
+            "ecosystem",
+        ),
+    ),
+    "environment": RecordType(
+        Environment,
+        lambda r: r.role,
+        lambda r: r.description,
+        key="role",
+        editable=("description", "provider", "location", "addresses", "current_since", "previous"),
+        prepare=prepare_environment,
+        guard_addresses=False,
+    ),
 }
 tool_targets = {
     "add_rule": ToolTarget("rule"),

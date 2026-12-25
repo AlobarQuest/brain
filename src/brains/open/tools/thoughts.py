@@ -9,6 +9,7 @@ from src.brains.open.repositories.thoughts import ThoughtRepository
 from src.core.config import get_settings
 from src.core.db import get_session_factory
 from src.core.embeddings import get_embeddings_client
+from src.core.records import RecordError
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 
@@ -79,6 +80,17 @@ async def _extract_metadata(text: str) -> dict:
         return _normalize_metadata(json.loads(data["choices"][0]["message"]["content"]))
     except json.JSONDecodeError, KeyError, IndexError, TypeError:
         return dict(DEFAULT_METADATA)
+
+
+async def enrich_thought(changed: dict) -> dict:
+    """The embedding and metadata of a thought's new text."""
+    client = get_embeddings_client(get_settings())
+    if client is None:
+        raise RecordError("embedding_unavailable", hint="openrouter_api_key is not set")
+    embedding, metadata = await asyncio.gather(
+        client.embed(changed["content"]), _extract_metadata(changed["content"])
+    )
+    return {"embedding": embedding, "metadata_": metadata | {"source": "mcp"}}
 
 
 def register_thought_tools(mcp: FastMCP) -> None:
