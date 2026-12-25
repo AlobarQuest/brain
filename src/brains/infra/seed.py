@@ -20,6 +20,7 @@ from src.brains.infra.repositories.rules import RuleRepository
 from src.brains.infra.repositories.versions import VersionRepository
 from src.core.db import get_session_factory
 from src.core.governance import AUTHORITY_INFORMATIONAL, STATUS_APPROVED
+from src.core.seeding import take_unseeded
 
 
 def _seed_governance() -> dict:
@@ -88,6 +89,10 @@ async def seed(skip_existing: bool = True) -> None:
     data = json.loads(data_path.read_text())
 
     async with get_session_factory()() as session:
+
+        async def starters(record_type: str, items: list[dict], key: str) -> list[dict]:
+            return await take_unseeded(session, record_type, items, key, force=not skip_existing)
+
         versions_repo = VersionRepository(session)
         rules_repo = RuleRepository(session)
         combos_repo = ComboRepository(session)
@@ -95,7 +100,7 @@ async def seed(skip_existing: bool = True) -> None:
 
         # Versions — upsert (always update if --force, skip if --skip-existing)
         versions_loaded = 0
-        for v in data.get("versions", []):
+        for v in await starters("version", data.get("versions", []), "package"):
             existing = await versions_repo.get_by_package(v["package"])
             if existing and skip_existing:
                 continue
@@ -107,19 +112,19 @@ async def seed(skip_existing: bool = True) -> None:
         # fresh DB via the default read path (server default would otherwise land
         # every seeded rule at status='proposed', invisible to read tools).
         rules_loaded = 0
-        for r in data.get("rules", []):
+        for r in await starters("rule", data.get("rules", []), "rule"):
             await rules_repo.add_if_not_exists({**r, **_seed_governance()})
             rules_loaded += 1
 
         # Coolify structured checks — idempotent via ON CONFLICT DO NOTHING
         coolify_loaded = 0
-        for r in COOLIFY_CHECKS:
+        for r in await starters("rule", COOLIFY_CHECKS, "rule"):
             await rules_repo.add_if_not_exists({**r, **_seed_governance()})
             coolify_loaded += 1
 
         # Combos — upsert by name
         combos_loaded = 0
-        for c in data.get("combos", []):
+        for c in await starters("combo", data.get("combos", []), "name"):
             existing = await combos_repo.get_by_name(c["name"])
             if existing and skip_existing:
                 continue
@@ -133,7 +138,7 @@ async def seed(skip_existing: bool = True) -> None:
 
         # Lessons — race-safe upsert via ON CONFLICT DO NOTHING on unique title
         lessons_loaded = 0
-        for l in data.get("lessons", []):
+        for l in await starters("lesson", data.get("lessons", []), "title"):
             await lessons_repo.add_if_not_exists({**l, **_seed_governance()})
             lessons_loaded += 1
 

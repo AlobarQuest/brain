@@ -25,6 +25,7 @@ from src.brains.code.repositories.roads import RoadRepository
 from src.brains.code.repositories.rules import RuleRepository
 from src.core.db import get_session_factory
 from src.core.governance import AUTHORITY_INFORMATIONAL, STATUS_APPROVED
+from src.core.seeding import take_unseeded
 
 
 def _seed_governance() -> dict:
@@ -41,7 +42,7 @@ def _seed_governance() -> dict:
     }
 
 
-async def seed() -> None:
+async def seed(force: bool = False) -> None:
     data = json.loads((Path(__file__).parent / "seed" / "data.json").read_text())
     roads = data.get("roads", [])
     rules = data.get("rules", [])
@@ -50,6 +51,8 @@ async def seed() -> None:
         roads_repo = RoadRepository(session)
         rules_repo = RuleRepository(session)
 
+        roads = await take_unseeded(session, "road", roads, "slug", force=force)
+        rules = await take_unseeded(session, "rule", rules, "rule", force=force)
         # Roads first — rules reference roads.slug. Roads are ungoverned; no stamp.
         roads_inserted = sum([await roads_repo.add_if_not_exists(r) for r in roads])
         # Rules are governed — curated seed data lands approved/informational.
@@ -59,8 +62,8 @@ async def seed() -> None:
         await session.commit()
 
     print(
-        f"Seed complete — roads: {roads_inserted} inserted / {len(roads)} total, "
-        f"rules: {rules_inserted} inserted / {len(rules)} total"
+        f"Seed complete — roads: {roads_inserted} inserted / {len(roads)} new, "
+        f"rules: {rules_inserted} inserted / {len(rules)} new"
     )
 
 
@@ -68,8 +71,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Seed Code Brain database (idempotent upsert)")
     parser.add_argument("--skip-existing", action="store_true", default=True)
     parser.add_argument("--force", action="store_true")
-    parser.parse_args()
-    asyncio.run(seed())
+    asyncio.run(seed(force=parser.parse_args().force))
 
 
 if __name__ == "__main__":
