@@ -27,19 +27,22 @@ own address. That stops a web page, not a program on the tailnet.
 
 ## Publish the port
 
-Publishing is a production change. Ask Devon first.
+Publishing is a production change. Ask Devon first. Each brain needs one port mapping in Coolify and
+one `tailscale serve` rule on the VPS.
 
-1. In each brain's Coolify application, set `ports_mappings` to `HOST_PORT:8001`, for example
-   `8101:8001`. Infra Brain lesson 1095 describes the API call, because
-   `coolify_update_application` doesn't expose the field.
+1. Set the Coolify application's `ports_mappings` to `127.0.0.1:HOST_PORT:8001`, for example
+   `127.0.0.1:8101:8001`. The infraops tool `coolify_update_application` doesn't expose the field, so
+   use Coolify's UI or `PATCH /api/v1/applications/{uuid}`.
 2. Redeploy the application.
-3. From a tailnet device, open the address. From a device off the tailnet, confirm that
-   `http://PUBLIC_IP:HOST_PORT` times out.
+3. On the VPS, run `tailscale serve --bg --http=HOST_PORT http://127.0.0.1:HOST_PORT`. The rule is
+   kept across reboots and redeploys.
+4. From a tailnet device, open the address and submit a form, which proves that `tailscale serve`
+   passes the `Host` header through unchanged.
+5. From a device off the tailnet, confirm that `http://PUBLIC_IP:HOST_PORT` doesn't answer.
 
-The mapping listens on every host interface, over IPv4 and IPv6. The host firewall keeps it private
-for both: the `DOCKER-USER` chain drops new forwarded connections from the public interface unless
-they're for port 80 or 443, and the `INPUT` chain drops what isn't allowed. The OVH edge firewall
-covers IPv4 only. Never open these ports in any of them.
+The mapping must name `127.0.0.1`. Without an address, Docker listens on every interface, and only
+the host firewall keeps a screen with no login off the internet. A mapping to the tailnet address
+would stop the container from starting whenever Tailscale isn't up yet, and the public app with it.
 
 A host port mapping turns off Coolify's rolling deploys, because two containers can't hold the same
 host port. Each deploy stops the old container before the new one starts, so the brain's public
@@ -62,6 +65,14 @@ Embeddings aren't copied. To rebuild a deleted thought, run `capture_thought` wi
 
 If the admin port can't open or its app fails, the public app keeps running and the container log
 has a line starting with `admin screen is DOWN`.
+
+`/api/health` doesn't report the admin app. To check it, open `http://127.0.0.1:8001/tools` from
+inside the container.
+
+## Go back a version
+
+Fix forward instead of reverting. An image from before the `admin_log` migration can't start against
+a database that has it, because Alembic doesn't find the revision.
 
 ## Add a record type
 
