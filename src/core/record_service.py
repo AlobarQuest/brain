@@ -308,6 +308,15 @@ class RecordService:
         if flag:
             raise RecordError("duplicate", fields=["check"], note=flag.note)
 
+    async def current(self, record_type: str, id: RecordId) -> dict | None:
+        """The live row in the form a version has, to compare them. None once deleted."""
+        async with get_session_factory()() as session:
+            return await versions.current(session, self.record_type(record_type), id)
+
+    async def version_now(self, record_type: str, id: Any) -> int:
+        async with get_session_factory()() as session:
+            return await self.latest_version(session, record_type, id)
+
     async def latest_version(self, session: AsyncSession, record_type: str, id: Any) -> int:
         """The newest saved version of a record, or 0 when it has never changed."""
         newest = sa.select(sa.func.max(RecordHistory.id)).where(
@@ -320,6 +329,14 @@ class RecordService:
         async with get_session_factory()() as session:
             result = await self.write_delete(session, record_type, id)
             await session.commit()
+        return result
+
+    @reported
+    async def preview_delete(self, record_type: str, id: RecordId) -> dict:
+        """What ``delete`` would answer, without deleting."""
+        async with get_session_factory()() as session:
+            result = await self.write_delete(session, record_type, id)
+            await session.rollback()
         return result
 
     async def write_delete(self, session: AsyncSession, record_type: str, id: RecordId) -> dict:
@@ -374,7 +391,8 @@ class RecordService:
             "record_type": record_type,
             "id": plain_id(row_id),
             "versions": [
-                versions.describe(e) | {"record": versions.readable(record, e)} for e in entries
+                versions.describe(e) | {"record": versions.readable(record, e.snapshot)}
+                for e in entries
             ],
         }
 

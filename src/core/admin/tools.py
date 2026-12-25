@@ -13,19 +13,19 @@ from src.core import record_store as store
 from src.core.address_guard import fetch_address_book
 from src.core.admin import audit
 from src.core.changes import CHANGE, CHANGE_TYPE
-from src.core.db import get_session_factory
-from src.core.governance import acting_as_approver, coerce_record_id, require_approver
+from src.core.erase import erase
+from src.core.governance import acting_as_approver
 from src.core.history import ACTOR_ADMIN, acting_as
 from src.core.record_service import RecordService
 from src.core.records import RecordType, ToolTarget
 
-DELETE_TOOL = "delete_permanently"
+ERASE_TOOL = "erase"
 
 _CORE_TARGETS = {
     "approve": ToolTarget(None),
     "reject": ToolTarget(None, removes=True),
     "deprecate": ToolTarget(None, removes=True),
-    DELETE_TOOL: ToolTarget(None, removes=True),
+    ERASE_TOOL: ToolTarget(None, removes=True),
     "add": ToolTarget(None),
     "update": ToolTarget(None),
     "delete": ToolTarget(None, removes=True),
@@ -45,11 +45,12 @@ class Outcome:
 @dataclass(frozen=True)
 class Affected:
     """The record a call writes. ``value`` is what the call names it by, or None for an add;
-    ``row`` is the record as it stands, or None when there isn't one."""
+    ``before`` is the record as it stands, or None when there isn't one."""
 
     record_type: str | None = None
     value: str | None = None
-    row: Any | None = None
+    record_id: str | None = None
+    before: dict[str, Any] | None = None
     removes: bool = False
 
 
@@ -57,35 +58,18 @@ def is_write(name: str) -> bool:
     return not (name.startswith(_READ_PREFIXES) or name.endswith(_READ_SUFFIXES))
 
 
-def _register_delete(mcp: FastMCP, records: dict[str, RecordType]) -> None:
-    removable = {name: r.model for name, r in records.items() if r.delete == "permanent"}
-    if not removable:
-        return
-
-    @mcp.tool(name=DELETE_TOOL)
-    async def delete_permanently(record_type: str, id: int | str) -> dict:
-        """Remove a record's row. The admin log keeps a copy of it, without the embedding.
-        This tool exists only on the admin screen."""
-        if not require_approver():
-            return {"error": "not_authorized"}
-        if record_type not in removable:
-            return {"error": "unknown_record_type", "allowed": list(removable)}
-        model = removable[record_type]
-        try:
-            key = coerce_record_id(model, id)
-        except ValueError:
-            return {"error": "invalid_id", "id": id}
-        async with get_session_factory()() as session:
-            row = await session.get(model, key)
-            if row is None:
-                return {"error": "not_found", "record_type": record_type, "id": id}
-            await session.delete(row)
-            await session.commit()
-        return {"deleted": True, "record_type": record_type, "id": id}
+def _register_erase(mcp: FastMCP, service: RecordService) -> None:
+    @mcp.tool(name=ERASE_TOOL)
+    async def erase_for_good(record_type: str, id: int | str) -> dict:
+        """Remove a record, its old versions, its proposed changes, and its text in the admin
+        log. For a secret or private text saved by mistake. It can't be undone. It also removes
+        whatever a delete takes along, such as an app's knowledge. Database backups keep their
+        copies until they expire. This tool exists only on the admin screen."""
+        return await erase(service, record_type, id)
 
 
 class ToolRunner:
-    """A brain's tools, plus the admin-only delete, on a FastMCP server nothing else can reach."""
+    """A brain's tools, plus the admin-only erase, on a FastMCP server nothing else can reach."""
 
     def __init__(self, brain: Any) -> None:
         self.records: dict[str, RecordType] = {
@@ -96,7 +80,7 @@ class ToolRunner:
         self._mcp = FastMCP("brain-admin")
         brain.register(self._mcp)
         self.service = RecordService(getattr(brain, "records", {}), fetch_address_book)
-        _register_delete(self._mcp, self.records)
+        _register_erase(self._mcp, self.service)
 
     async def tools(self) -> list[Tool]:
         return sorted(await self._mcp.list_tools(), key=lambda t: t.name)
@@ -123,7 +107,20 @@ class ToolRunner:
         removes = target.removes
         if target.only_if:  # without a record to replace, the call is a plain add
             removes = removes and args.get(target.only_if) is True and row is not None
-        return Affected(record_type, str(value), row, removes)
+        if row is not None:
+            return Affected(record_type, str(value), str(row.id), store.as_dict(row), removes)
+        if name == ERASE_TOOL and record_type in self.service.records:
+            gone = await self._deleted(record_type, value)
+            if gone is not None:
+                return Affected(record_type, str(value), *gone, removes)
+        return Affected(record_type, str(value), None, None, removes)
+
+    async def _deleted(self, record_type: str, value: Any) -> tuple[str, dict[str, Any]] | None:
+        """The id and last content of a deleted record, which can still be erased."""
+        found = await self.service.history(record_type, value, limit=1)
+        if "error" in found:
+            return None
+        return str(found["id"]), found["versions"][0]["record"]
 
     async def run(self, name: str, args: dict[str, Any]) -> Outcome:
         if not is_write(name):
@@ -132,9 +129,9 @@ class ToolRunner:
         entry = await audit.begin(
             name,
             hit.record_type,
-            str(hit.row.id) if hit.row else hit.value,
+            hit.record_id or hit.value,
             args,
-            store.as_dict(hit.row) if hit.row else None,
+            hit.before,
         )
         outcome = await self._call(name, args)
         await audit.finish(entry, outcome.ok, outcome.data)

@@ -1015,9 +1015,8 @@ async def test_add_road_still_works_unchanged(code_db):
 # rules WITHOUT governance fields, landing at the server default
 # status='proposed' -> invisible to every read tool on a fresh DB. Seed data
 # is curated, so it must land approved/informational. Roads are NOT governed
-# (no GovernanceMixin) and must never receive these fields — exercised against
-# the real code_db SQLite fixture since neither Road nor code-brain Rule seed
-# rows carry a Postgres ARRAY column (unlike infra brain's Version/Combo).
+# (no GovernanceMixin) and must never receive these fields.
+# tests/pg/test_seeding.py runs the real seed.
 # ---------------------------------------------------------------------------
 
 

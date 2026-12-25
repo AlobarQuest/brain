@@ -36,7 +36,6 @@ records = {
         Rule,
         lambda r: r.rule,
         lambda r: r.reason,
-        delete="deprecate",
         add=Add("add_rule"),
         editable=(
             "road_slug",
@@ -54,7 +53,6 @@ records = {
         Lesson,
         lambda r: r.title,
         lambda r: r.content,
-        delete="deprecate",
         add=Add("add_lesson"),
         editable=("road_slug", "title", "content", "tags", "source_app"),
     ),
@@ -62,7 +60,6 @@ records = {
         Exemplar,
         lambda r: r.label,
         lambda r: r.note,
-        delete="deprecate",
         add=Add("add_exemplar"),
         editable=("road_slug", "label", "location", "note"),
     ),

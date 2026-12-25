@@ -42,7 +42,6 @@ records = {
         AppKnowledge,
         knowledge_title,
         lambda r: r.content,
-        delete="deprecate",
         add=Add("capture_knowledge", hidden=("supersedes_id",)),
         editable=("knowledge_type", "content"),
         derived=("content_hash", "embedding", "metadata_"),

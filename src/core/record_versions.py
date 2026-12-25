@@ -32,10 +32,18 @@ def id_of(record: RecordType, entry: RecordHistory) -> int | str:
     return value if isinstance(value, int) else entry.record_id
 
 
-def readable(record: RecordType, entry: RecordHistory) -> dict[str, Any]:
-    """The old row without its embedding."""
+def readable(record: RecordType, snapshot: dict[str, Any]) -> dict[str, Any]:
+    """A snapshot without its embedding."""
     shown = {c.name for c in store.columns(record.model).values()}
-    return {k: v for k, v in entry.snapshot.items() if k in shown}
+    return {k: v for k, v in snapshot.items() if k in shown}
+
+
+async def current(session: AsyncSession, record: RecordType, id: Any) -> dict[str, Any] | None:
+    table = sa.inspect(record.model).local_table
+    snapshot = await session.scalar(
+        sa.text(f"SELECT to_jsonb(t) FROM {table.name} t WHERE t.id::text = :id"), {"id": str(id)}
+    )
+    return None if snapshot is None else readable(record, snapshot)
 
 
 def title(record: RecordType, entry: RecordHistory) -> str:

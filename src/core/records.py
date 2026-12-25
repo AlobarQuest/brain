@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,9 +47,6 @@ class RecordType:
     model: type
     title: Callable[[Any], str]
     summary: Callable[[Any], str | None]
-    # "deprecate" keeps the row and hides it from agents. "permanent" removes the row, for a
-    # brain whose reads ignore status. None: the admin screen offers no delete.
-    delete: Literal["deprecate", "permanent"] | None = None
     key: str = "id"  # the column people know the record by; a call may use it as the id
     key_form: Callable[[str], str | None] | None = None  # how a caller's key is stored
     add: Add | None = None

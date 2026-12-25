@@ -21,13 +21,13 @@ from src.core.record_service import RecordId, RecordService, reported
 from src.core.records import RecordError, RecordType
 
 # A log entry about another record is cleared only when it holds a text at least this long, so
-# that a short value both records happen to share doesn't clear it.
+# that a short value that both records happen to share doesn't clear it.
 _MIN_TEXT = 40
 
 
 def _texts(record: RecordType, entry: RecordHistory) -> set[str]:
     values = versions.editable(record, entry.snapshot).values()
-    return {v for v in values if isinstance(v, str) and len(v) >= _MIN_TEXT}
+    return {v for v in values if isinstance(v, str) and v.strip()}
 
 
 async def _group(
@@ -64,7 +64,12 @@ async def _clear_log(
         )
     ]
     # As the text appears inside a JSON string.
-    about += [sa.func.strpos(whole, json.dumps(t, ensure_ascii=False)[1:-1]) > 0 for t in texts]
+    for text in texts:
+        holds = sa.func.strpos(whole, json.dumps(text, ensure_ascii=False)[1:-1]) > 0
+        if len(text) < _MIN_TEXT:  # a tool that returns no id logs its record under none
+            types = {record_type for record_type, _ in names}
+            holds &= AdminLog.record_id.is_(None) & AdminLog.record_type.in_(types)
+        about.append(holds)
     await session.execute(
         sa.update(AdminLog).where(sa.or_(*about)).values(arguments={}, before=None, result=None)
     )

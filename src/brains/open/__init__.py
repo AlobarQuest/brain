@@ -8,12 +8,10 @@ from src.core.registry import Capabilities
 capabilities = Capabilities(embeddings=True, auth_exact=("/api/health",), auth_prefixes=())
 
 records = {
-    # Reads here ignore status, so a deprecated thought would still be served.
     "thought": RecordType(
         Thought,
         lambda r: (r.content.strip().splitlines() or [""])[0],
         lambda r: r.content,
-        delete="permanent",
         editable=("content",),
         derived=("embedding", "metadata_"),
         enrich=enrich_thought,
