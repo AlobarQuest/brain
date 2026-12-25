@@ -15,6 +15,7 @@ from src.core.governance import coerce_record_id
 from src.core.records import RecordType
 
 PAGE_SIZE = 50
+_MAX_INTEGER_ID = 2**31 - 1  # Postgres refuses a larger value for an Integer column
 _NEWEST_FIRST = ("created_at", "updated_at")
 
 
@@ -86,12 +87,14 @@ async def with_status(record: RecordType, status: str) -> list[Any]:
 
 
 async def find(record: RecordType, value: Any, key: str = "id") -> Any | None:
-    """The row whose ``key`` column equals ``value``, or None, also for a malformed id."""
+    """The row whose ``key`` column equals ``value``, or None, also for an impossible id."""
     model = record.model
     if key == "id":
         try:
             value = coerce_record_id(model, value)
         except ValueError:
+            return None
+        if isinstance(value, int) and abs(value) > _MAX_INTEGER_ID:
             return None
     async with get_session_factory()() as session:
         return (

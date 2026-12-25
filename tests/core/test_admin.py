@@ -291,7 +291,14 @@ async def test_list_pages(client):
 
 
 @pytest.mark.parametrize(
-    "path", ["/records/nope", "/records/lesson/9", "/records/lesson/abc", "/tools/nope"]
+    "path",
+    [
+        "/records/nope",
+        "/records/lesson/9",
+        "/records/lesson/abc",
+        f"/records/lesson/{2**70}",
+        "/tools/nope",
+    ],
 )
 async def test_unknown_things_are_404(client, path):
     assert (await client.get(path)).status_code == 404
@@ -382,7 +389,9 @@ def _field(schema, required=False):
 
 
 def test_field_kinds():
-    nullable = lambda s: {"anyOf": [s, {"type": "null"}]}  # noqa: E731
+    def nullable(schema):
+        return {"anyOf": [schema, {"type": "null"}]}
+
     assert _field({"type": "string"}).kind == "text"
     assert _field({"anyOf": [{"type": "integer"}, {"type": "string"}]}).kind == "text"
     assert _field(nullable({"type": "boolean"})).kind == "bool"

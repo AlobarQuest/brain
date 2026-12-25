@@ -402,7 +402,7 @@ async def test_reviewed_by_defaults(gov_engine, monkeypatch, tool, extra, args):
     assert got == g.APPROVER_IDENTITY
 
 
-def testcoerce_record_id_int_against_uuid_pk_does_not_raise():
+def test_coerce_record_id_int_against_uuid_pk_does_not_raise():
     """An int id passed for a UUID-PK model must not raise a raw AttributeError
     (session.get() on a Uuid column calling .hex on a plain int) — it should either
     coerce cleanly (if the int happens to be a valid UUID literal) or raise ValueError
@@ -411,7 +411,7 @@ def testcoerce_record_id_int_against_uuid_pk_does_not_raise():
         g.coerce_record_id(_UuidRec, 5)
 
 
-def testcoerce_record_id_uuid_instance_against_uuid_pk_passes_through():
+def test_coerce_record_id_uuid_instance_against_uuid_pk_passes_through():
     u = uuid_mod.uuid4()
     assert g.coerce_record_id(_UuidRec, u) == u
 

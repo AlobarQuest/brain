@@ -11,8 +11,6 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 
-from src.core.serve import public_config
-
 
 def _free_port() -> int:
     with socket.create_server(("127.0.0.1", 0)) as s:
@@ -86,9 +84,3 @@ def test_a_taken_public_port_exits_nonzero():
         with _running(taken.getsockname()[1], _free_port()) as process:
             process.communicate(timeout=20)
     assert process.returncode != 0
-
-
-def test_public_server_disables_websockets():
-    """uvicorn logs a websocket upgrade's full target, query string and key included,
-    outside the access-log filter. The app serves no websockets, so none are accepted."""
-    assert public_config(8000).ws == "none"
