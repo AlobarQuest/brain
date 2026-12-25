@@ -1,0 +1,2166 @@
+{
+ "app": {
+  "routes": [
+   "GET /api/health",
+   "GET /api/second-key",
+   "GET /api/browse/apps",
+   "GET /api/browse/app",
+   "GET /api/browse/repositories",
+   "GET /api/browse/repository",
+   "GET /api/browse/knowledge",
+   "GET /api/proposed",
+   "GET /api/apps/resolve",
+   "GET /api/apps/default-branch-landing"
+  ],
+  "tools": {
+   "approve": {
+    "additionalProperties": false,
+    "properties": {
+     "acknowledge_conflict": {
+      "default": false,
+      "type": "boolean"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "record_type",
+     "id"
+    ],
+    "type": "object"
+   },
+   "capture_knowledge": {
+    "additionalProperties": false,
+    "properties": {
+     "app_slug": {
+      "type": "string"
+     },
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "content": {
+      "type": "string"
+     },
+     "knowledge_type": {
+      "type": "string"
+     },
+     "proposed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "source": {
+      "default": "mcp",
+      "type": "string"
+     },
+     "supersedes_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "app_slug",
+     "knowledge_type",
+     "content"
+    ],
+    "type": "object"
+   },
+   "delete_knowledge": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "deprecate": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "record_type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type",
+     "id"
+    ],
+    "type": "object"
+   },
+   "get_app": {
+    "additionalProperties": false,
+    "properties": {
+     "slug": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "slug"
+    ],
+    "type": "object"
+   },
+   "list_apps": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "list_knowledge": {
+    "additionalProperties": false,
+    "properties": {
+     "active_only": {
+      "default": true,
+      "type": "boolean"
+     },
+     "app_slug": {
+      "type": "string"
+     },
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "knowledge_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "limit": {
+      "default": 20,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "offset": {
+      "default": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "app_slug"
+    ],
+    "type": "object"
+   },
+   "list_repositories": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "onboard_app": {
+    "additionalProperties": false,
+    "properties": {
+     "architecture_notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "charter": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "deployment_notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "deployment_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "type": "string"
+     },
+     "readme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "replace_existing": {
+      "default": false,
+      "type": "boolean"
+     },
+     "repo_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "slug": {
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tech_stack": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "slug",
+     "name"
+    ],
+    "type": "object"
+   },
+   "onboard_status": {
+    "additionalProperties": false,
+    "properties": {
+     "slug": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "slug"
+    ],
+    "type": "object"
+   },
+   "record_default_branch_landing": {
+    "additionalProperties": false,
+    "properties": {
+     "evidence": {
+      "type": "string"
+     },
+     "github_repo": {
+      "type": "string"
+     },
+     "landing": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "github_repo",
+     "landing",
+     "evidence"
+    ],
+    "type": "object"
+   },
+   "reject": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "record_type",
+     "id",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "search_knowledge": {
+    "additionalProperties": false,
+    "properties": {
+     "app_slug": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "knowledge_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "limit": {
+      "default": 10,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "mode": {
+      "default": "hybrid",
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     },
+     "threshold": {
+      "default": 0.5,
+      "type": "number"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "update_app": {
+    "additionalProperties": false,
+    "properties": {
+     "allow_retired": {
+      "default": false,
+      "type": "boolean"
+     },
+     "deployment_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "environments": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "github_repo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "repo_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "slug": {
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tech_stack": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "slug"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "code": {
+  "routes": [
+   "GET /api/health",
+   "GET /api/second-key",
+   "GET /api/proposed",
+   "GET /api/roads",
+   "GET /api/road/{slug}",
+   "GET /api/rules",
+   "GET /api/search",
+   "POST /api/proposals/lessons",
+   "POST /api/proposals/rules"
+  ],
+  "tools": {
+   "add_exemplar": {
+    "additionalProperties": false,
+    "properties": {
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "label": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "proposed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "road_slug": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "road_slug",
+     "label",
+     "location"
+    ],
+    "type": "object"
+   },
+   "add_lesson": {
+    "additionalProperties": false,
+    "properties": {
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "content": {
+      "type": "string"
+     },
+     "proposed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "road_slug": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "source_app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "content"
+    ],
+    "type": "object"
+   },
+   "add_road": {
+    "additionalProperties": false,
+    "properties": {
+     "adr_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "allow_retired": {
+      "default": false,
+      "type": "boolean"
+     },
+     "category": {
+      "type": "string"
+     },
+     "decided_approach": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "home": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner_standard": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "slug": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "summary": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "slug",
+     "name",
+     "category",
+     "status",
+     "summary"
+    ],
+    "type": "object"
+   },
+   "add_rule": {
+    "additionalProperties": false,
+    "properties": {
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "bad_example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "category": {
+      "type": "string"
+     },
+     "check": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "good_example": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "proposed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "reason": {
+      "type": "string"
+     },
+     "road_slug": {
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "road_slug",
+     "severity",
+     "category",
+     "rule",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "approve": {
+    "additionalProperties": false,
+    "properties": {
+     "acknowledge_conflict": {
+      "default": false,
+      "type": "boolean"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "record_type",
+     "id"
+    ],
+    "type": "object"
+   },
+   "deprecate": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "record_type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type",
+     "id"
+    ],
+    "type": "object"
+   },
+   "get_road": {
+    "additionalProperties": false,
+    "properties": {
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "slug": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "slug"
+    ],
+    "type": "object"
+   },
+   "get_rules": {
+    "additionalProperties": false,
+    "properties": {
+     "category": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "include_retired": {
+      "default": false,
+      "type": "boolean"
+     },
+     "limit": {
+      "default": 100,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "road_slug": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "list_roads": {
+    "additionalProperties": false,
+    "properties": {
+     "category": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "limit": {
+      "default": 200,
+      "type": "integer"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "reject": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "record_type",
+     "id",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "retire_rule": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "search": {
+    "additionalProperties": false,
+    "properties": {
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "limit": {
+      "default": 50,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "query": {
+      "type": "string"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "update_road": {
+    "additionalProperties": false,
+    "properties": {
+     "adr_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "allow_retired": {
+      "default": false,
+      "type": "boolean"
+     },
+     "category": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "decided_approach": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "home": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "last_validated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "owner_standard": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "slug": {
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "validation_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "slug"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "infra": {
+  "routes": [
+   "GET /api/health",
+   "GET /api/second-key",
+   "GET /api/proposed",
+   "GET /api/environments/addresses",
+   "GET /api/rules",
+   "POST /api/proposals/lessons",
+   "POST /api/proposals/rules"
+  ],
+  "tools": {
+   "add_lesson": {
+    "additionalProperties": false,
+    "properties": {
+     "app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "content": {
+      "type": "string"
+     },
+     "proposed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "severity": {
+      "default": "INFO",
+      "type": "string"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "content"
+    ],
+    "type": "object"
+   },
+   "add_rule": {
+    "additionalProperties": false,
+    "properties": {
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "category": {
+      "type": "string"
+     },
+     "check": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "proposed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "reason": {
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "source_app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "severity",
+     "category",
+     "rule",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "add_version": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked_above": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "canonical": {
+      "type": "string"
+     },
+     "confirmed_in": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "ecosystem": {
+      "type": "string"
+     },
+     "min_allowed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "package": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "package",
+     "canonical",
+     "ecosystem",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "approve": {
+    "additionalProperties": false,
+    "properties": {
+     "acknowledge_conflict": {
+      "default": false,
+      "type": "boolean"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "record_type",
+     "id"
+    ],
+    "type": "object"
+   },
+   "delete_rule": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "deprecate": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "record_type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type",
+     "id"
+    ],
+    "type": "object"
+   },
+   "get_combo": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "get_environment": {
+    "additionalProperties": false,
+    "properties": {
+     "role": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "role"
+    ],
+    "type": "object"
+   },
+   "get_rules": {
+    "additionalProperties": false,
+    "properties": {
+     "category": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "include_retired": {
+      "default": false,
+      "type": "boolean"
+     },
+     "limit": {
+      "default": 100,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "get_version": {
+    "additionalProperties": false,
+    "properties": {
+     "package": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "package"
+    ],
+    "type": "object"
+   },
+   "list_combos": {
+    "additionalProperties": false,
+    "properties": {
+     "ecosystem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "flavor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "limit": {
+      "default": 100,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "list_environments": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "list_versions": {
+    "additionalProperties": false,
+    "properties": {
+     "ecosystem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "limit": {
+      "default": 100,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "reject": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "record_type",
+     "id",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "restore_rule": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "search_lessons": {
+    "additionalProperties": false,
+    "properties": {
+     "app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_proposed": {
+      "default": false,
+      "type": "boolean"
+     },
+     "limit": {
+      "default": 50,
+      "type": "integer"
+     },
+     "min_authority": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "query": {
+      "type": "string"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "set_environment": {
+    "additionalProperties": false,
+    "properties": {
+     "addresses": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "current_since": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string"
+     },
+     "previous": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "provider": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "updated_by": {
+      "default": "devon",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "description",
+     "provider",
+     "location",
+     "addresses",
+     "current_since"
+    ],
+    "type": "object"
+   },
+   "update_rule": {
+    "additionalProperties": false,
+    "properties": {
+     "allow_retired": {
+      "default": false,
+      "type": "boolean"
+     },
+     "category": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "check": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "id": {
+      "type": "integer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "source_app": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "updated_by": {
+      "default": "ai-capture",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "update_version": {
+    "additionalProperties": false,
+    "properties": {
+     "canonical": {
+      "type": "string"
+     },
+     "confirmed_in": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "package": {
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "package",
+     "canonical"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "open": {
+  "routes": [
+   "GET /api/health",
+   "GET /api/second-key"
+  ],
+  "tools": {
+   "capture_thought": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "content"
+    ],
+    "type": "object"
+   },
+   "list_thoughts": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "limit": {
+      "default": 10,
+      "type": "integer"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "topic": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "search_thoughts": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 10,
+      "type": "integer"
+     },
+     "query": {
+      "type": "string"
+     },
+     "threshold": {
+      "default": 0.35,
+      "type": "number"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "thought_stats": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   }
+  }
+ }
+}
