@@ -72,3 +72,22 @@ def test_the_api_base_is_derived_and_never_guessed():
     workflow = _workflow()
     assert 'api_base="${WEBHOOK_URL%/deploy}"' in workflow
     assert "cannot be derived from it" in workflow
+
+
+def test_the_pushed_image_is_imported_before_the_deploy_job():
+    """Tests run on requirements-dev.txt and the image on requirements.txt, so only the image
+    can say whether the app imports. The step sits in the job that builds the image, which
+    `deploy` needs, so a failed import stops the run before anything is deployed."""
+    workflow = _workflow()
+    build, deploy = workflow.index("  build-and-push:"), workflow.index("\n  deploy:")
+    step = workflow.index("Import the app and every brain inside the pushed image")
+    assert build < step < deploy
+    assert 'docker run --rm "${IMAGE_NAME}:${GITHUB_SHA}"' in workflow
+    for module in (
+        "src.core.app",
+        "src.brains.infra",
+        "src.brains.code",
+        "src.brains.app",
+        "src.brains.open",
+    ):
+        assert f'"{module}"' in workflow
