@@ -87,6 +87,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # The tests install requirements-dev.txt; the image installs requirements.txt. A
+      # dependency only the test environment has passes every test and crashes the
+      # image at import on all four brains (the SQLAlchemy 2.1.1 bump did exactly that).
+      # So import the app and each brain inside the image just pushed, by its commit
+      # tag. Nothing is configured: importing builds no app and reads no settings, so
+      # no database and no secret is involved. A failure stops the run before `deploy`.
+      - name: Import the app and every brain inside the pushed image
+        run: |
+          set -euo pipefail
+          docker run --rm "${IMAGE_NAME}:${GITHUB_SHA}" python -c '
+          import importlib
+          for name in ("src.core.app", "src.brains.infra", "src.brains.code", "src.brains.app", "src.brains.open"):
+              importlib.import_module(name)
+              print("imported", name)
+          '
+
   deploy:
     needs: build-and-push
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
