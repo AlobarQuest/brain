@@ -45,6 +45,7 @@ def session():
 
     with Session(engine) as s:
         yield s
+    engine.dispose()
 
 
 def test_mixin_columns_exist_with_defaults(session):
@@ -89,12 +90,18 @@ def test_overlap_signature_skips_when_field_none():
     assert got == ("security", "x")
 
 
-@pytest.mark.asyncio
-async def test_find_conflicts_duplicate_and_overlap():
+@pytest.fixture
+async def mem_engine():
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as conn:
         await conn.run_sync(_Base.metadata.create_all)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_find_conflicts_duplicate_and_overlap(mem_engine):
+    Session = async_sessionmaker(mem_engine, expire_on_commit=False)
     chk = {"kind": "forbidden_pattern", "scope": "tracked", "pattern": "P"}
     async with Session() as s:
         # an approved, required record is the only kind that is a conflict TARGET
@@ -137,11 +144,8 @@ async def test_find_conflicts_duplicate_and_overlap():
 
 
 @pytest.mark.asyncio
-async def test_informational_record_is_not_a_target():
-    engine = create_async_engine("sqlite+aiosqlite://")
-    async with engine.begin() as conn:
-        await conn.run_sync(_Base.metadata.create_all)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
+async def test_informational_record_is_not_a_target(mem_engine):
+    Session = async_sessionmaker(mem_engine, expire_on_commit=False)
     chk = {"kind": "forbidden_pattern", "pattern": "P"}
     async with Session() as s:
         s.add(_Rec(name="info", status="approved", authority="informational", check=chk))
@@ -156,11 +160,8 @@ async def test_informational_record_is_not_a_target():
 
 
 @pytest.mark.asyncio
-async def test_exclude_id_prevents_self_target():
-    engine = create_async_engine("sqlite+aiosqlite://")
-    async with engine.begin() as conn:
-        await conn.run_sync(_Base.metadata.create_all)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
+async def test_exclude_id_prevents_self_target(mem_engine):
+    Session = async_sessionmaker(mem_engine, expire_on_commit=False)
     chk = {"kind": "forbidden_pattern", "pattern": "P"}
     async with Session() as s:
         r = _Rec(name="self", status="approved", authority="required", check=chk)
@@ -186,11 +187,8 @@ async def test_exclude_id_prevents_self_target():
 
 
 @pytest.mark.asyncio
-async def test_proposed_required_is_not_a_target():
-    engine = create_async_engine("sqlite+aiosqlite://")
-    async with engine.begin() as conn:
-        await conn.run_sync(_Base.metadata.create_all)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
+async def test_proposed_required_is_not_a_target(mem_engine):
+    Session = async_sessionmaker(mem_engine, expire_on_commit=False)
     chk = {"kind": "forbidden_pattern", "pattern": "P"}
     async with Session() as s:
         s.add(_Rec(name="proposed", status="proposed", authority="required", check=chk))
