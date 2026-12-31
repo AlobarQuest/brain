@@ -1,5 +1,5 @@
 fastmcp>=4.2.11,<5
-fastapi==0.168.4
+fastapi==0.169.1
 uvicorn[standard]==0.55.0
 sqlalchemy[asyncio]==2.1.9
 asyncpg==0.32.0
